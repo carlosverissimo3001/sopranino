@@ -7,6 +7,7 @@ import { SpotifyAuthService } from './services/spotify-auth.service';
 import { GoogleService } from './services/google.service';
 import { GoogleAuthService } from './services/google-auth.service';
 import { SessionService } from './services/session.service';
+import { SpotifyUnlinkService } from './services/spotify-unlink.service';
 import { UserRepository } from './repositories/user.repository';
 import { ProvisioningSessionGuard } from '../utils/guards/provisioning-session.guard';
 import { AuthTokenRepository } from './repositories/auth-token.repository';
@@ -27,6 +28,7 @@ import { UserPreferencesStoreModule } from '../user-preferences/user-preferences
     GoogleService,
     GoogleAuthService,
     SessionService,
+    SpotifyUnlinkService,
     UserRepository,
     AuthTokenRepository,
     EmailSendLimiter,

@@ -26,3 +26,10 @@ export const EMAIL_DAILY_PREFIX = 'mail:daily:';
 
 export const PASSWORD_RESET_TTL_SECONDS = 60 * 60;
 export const EMAIL_CHANGE_TTL_SECONDS = 24 * 60 * 60;
+
+/**
+ * Set by the frontend (`lib/site-access.ts`), never by us: a signed mark that
+ * a Spotify account has signed in on this browser. Named here so unlinking can
+ * clear it.
+ */
+export const SPOTIFY_RETURN_COOKIE = 'spotify-return';

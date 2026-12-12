@@ -19,7 +19,7 @@ import { useMe } from '@/hooks/auth/useMe';
 export const PRIVACY_EMAIL = 'hello@mail.sopranino.app';
 
 /** Bump with any change to what is below, so a reader can tell. */
-const UPDATED = '14 November 2026';
+const UPDATED = '12 December 2026';
 
 const linkClass =
   'text-fg underline underline-offset-4 decoration-fg/25 hover:decoration-spotify-green transition-colors';
@@ -82,6 +82,7 @@ const DATA: { label: string; hint: string; items: string[] }[] = [
     items: [
       'An encrypted access token used to read your playlists and liked songs. Nothing is written to your Spotify account.',
       'Your playlists, cached for up to five hours.',
+      'Unlink Spotify from your profile and all of this is deleted straight away, along with the picture and country from your Spotify profile.',
     ],
   },
 ];
@@ -432,7 +433,8 @@ export function PrivacyPage() {
               Sign-in sessions expire after 15 days. Chat messages are deleted
               after six hours. Links in account emails expire after one hour
               (password reset) or one day (email verification). When you ask for
-              your account to be deleted, its data is deleted with it.
+              your account to be deleted, its data is deleted with it. Unlinking
+              Spotify deletes the data that came from Spotify at once.
             </p>
           </Section>
 

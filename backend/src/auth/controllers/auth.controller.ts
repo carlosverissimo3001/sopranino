@@ -60,6 +60,8 @@ import {
 import { SpotifyOAuthCallbackDto } from '../dto/spotify/spotify-oauth-callback.dto';
 import { GoogleOAuthCallbackDto } from '../dto/google-oauth-callback.dto';
 import { GoogleAuthService } from '../services/google-auth.service';
+import { SpotifyUnlinkService } from '../services/spotify-unlink.service';
+import { SPOTIFY_RETURN_COOKIE } from '../consts';
 import {
   AUTH_FAILED,
   buildErrorRedirect,
@@ -79,6 +81,7 @@ export class AuthController {
   constructor(
     private authService: AuthService,
     private readonly googleAuth: GoogleAuthService,
+    private readonly spotifyUnlink: SpotifyUnlinkService,
     private readonly emailVerification: EmailVerificationService,
     private readonly passwordReset: PasswordResetService,
     private readonly emailChange: EmailChangeService,
@@ -514,6 +517,34 @@ export class AuthController {
   @ApiResponse({ status: 204, description: 'Nothing is pending any more' })
   async cancelEmailChange(@SessionId() sessionId: string): Promise<void> {
     await this.authService.cancelEmailChange(sessionId);
+  }
+
+  @Delete('spotify')
+  @HttpCode(204)
+  @ApiOperation({ summary: 'Disconnect Spotify from the signed-in account' })
+  @ApiCookieAuth()
+  @ApiResponse({
+    status: 204,
+    description: 'Spotify is unlinked and the data it gave us is deleted',
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'Spotify is the only way into this account',
+  })
+  async unlinkSpotify(
+    @SessionId() sessionId: string,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    await this.spotifyUnlink.unlink(sessionId);
+    // The frontend's signed "this browser has signed in with Spotify" mark,
+    // which carries the Spotify id. It is set host-only through the /api
+    // proxy, so it is cleared without a domain.
+    res.clearCookie(SPOTIFY_RETURN_COOKIE, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      path: '/',
+    });
   }
 
   @Post('email-change/confirm')

@@ -24,6 +24,16 @@ export class RedisService implements OnModuleDestroy {
     }
   }
 
+  /** Deletes every key matching a glob, a page at a time rather than with KEYS. */
+  async delMatching(pattern: string): Promise<void> {
+    const stream = this.client.scanStream({ match: pattern, count: 200 });
+    for await (const keys of stream as AsyncIterable<string[]>) {
+      if (keys.length > 0) {
+        await this.client.del(...keys);
+      }
+    }
+  }
+
   async get(key: string): Promise<string | null> {
     return this.client.get(key);
   }

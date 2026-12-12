@@ -2,14 +2,8 @@
 
 import Image from 'next/image';
 import { useState } from 'react';
-import { Info } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { AppHeader } from '@/components/features/AppHeader';
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from '@/components/ui/popover';
 import { useMe } from '@/hooks/auth/useMe';
 import { useLogout } from '@/hooks/auth/useLogout';
 import {
@@ -23,6 +17,7 @@ import { AvatarPicker } from './AvatarPicker';
 import { EditableName } from './EditableName';
 import { LinkAccountSection } from './LinkAccountSection';
 import { EmailRow } from './EmailRow';
+import { SpotifyRow } from './SpotifyRow';
 import { GOOGLE_LINK_URL } from '@/components/auth/GoogleButton';
 
 interface ToggleRowProps {
@@ -170,7 +165,7 @@ export function ProfilePage({ canSignIn }: { canSignIn: boolean }) {
         {!isLoadingUser && user?.hasAccount && (
           <Card title="Account">
             {user.email && <EmailRow user={user} />}
-            <SpotifyRow linked={!!user.spotifyUserId} />
+            <SpotifyRow user={user} />
             <GoogleRow linked={user.googleLinked} />
             <div className="px-5 py-3">
               <button
@@ -186,38 +181,6 @@ export function ProfilePage({ canSignIn }: { canSignIn: boolean }) {
         )}
       </div>
     </main>
-  );
-}
-
-function SpotifyRow({ linked }: { linked: boolean }) {
-  return (
-    <div className="flex items-center gap-3 px-5 py-4">
-      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-spotify-green">
-        <Image src="/spotify-icon.svg" alt="" width={16} height={16} />
-      </span>
-      <p className="flex-1 text-sm font-bold text-fg">Spotify</p>
-      <span
-        className={`text-xs font-semibold ${linked ? 'text-spotify-green' : 'text-fg/40'}`}
-      >
-        {linked ? 'Linked' : 'Not linked'}
-      </span>
-      {/* A popover rather than a tooltip, so a tap on a phone opens it. */}
-      <Popover>
-        <PopoverTrigger
-          aria-label="About linking Spotify"
-          className="-m-1.5 rounded-full p-1.5 text-fg/35 outline-none transition-colors hover:text-fg/70 focus-visible:ring-2 focus-visible:ring-fg/20"
-        >
-          <Info className="h-4 w-4" />
-        </PopoverTrigger>
-        <PopoverContent
-          align="end"
-          className="w-64 border-fg/10 bg-surface/90 p-3 text-xs leading-relaxed text-fg/70 backdrop-blur-md"
-        >
-          Linking Spotify is invite-only: Spotify lets an app like this link
-          five accounts. Anyone can play their own playlists through Deezer.
-        </PopoverContent>
-      </Popover>
-    </div>
   );
 }
 
