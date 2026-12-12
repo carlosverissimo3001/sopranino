@@ -249,7 +249,7 @@ A playlist from any other service arrives the same way, via a copy on Deezer mad
 
 Spotify removed anonymous preview URLs from the public API in early 2026 (PR #79). `PreviewLookupService` resolves them from open, unauthenticated catalogues instead, in order: Deezer by ISRC when one is known (an exact match), then the iTunes Search API, then Deezer search. Matching compares artist and title with Spotify's trailing qualifiers stripped, so `- Mono` and `(Remastered)` don't cause a miss. Results are cached in Redis for 7 days (1 day for a miss) and stored on the `Track` row.
 
-On a 45-track sample spanning the 1960s to the 2020s, iTunes and Deezer each resolved 45/45. The old web-player scraper (`PreviewScraperService`) remains as a last resort and logs whenever it is reached, so it can be retired on evidence.
+On a 45-track sample spanning the 1960s to the 2020s, iTunes and Deezer each resolved 45/45. A track neither catalogue has is treated as unplayable. There used to be a last resort that read Spotify's web player pages; it was removed because Spotify's Developer Terms (binding from 7 January 2027) forbid retrieving Spotify content that way.
 
 ---
 
