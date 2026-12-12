@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { RedisService } from '@redis/redis.service';
 import { AppLoggerService } from '../../logger/logger.service';
-import { PreviewScraperService } from './preview-scraper.service';
 import { isSameTrack } from './preview-match';
 import {
   DEEZER_ISRC_URL,
@@ -43,7 +42,7 @@ interface DeezerTrack {
   };
 }
 
-type Source = 'isrc' | 'itunes' | 'deezer' | 'scrape';
+type Source = 'isrc' | 'itunes' | 'deezer';
 
 /**
  * What we cache instead of the URL itself. Deezer signs its preview links with
@@ -76,7 +75,6 @@ export class PreviewLookupService {
 
   constructor(
     private readonly redis: RedisService,
-    private readonly scraper: PreviewScraperService,
     appLogger: AppLoggerService,
   ) {
     this.logger = appLogger.child(PreviewLookupService.name);
@@ -119,9 +117,6 @@ export class PreviewLookupService {
         serializeRef(found),
         PREVIEW_CACHE_TTL_SECONDS,
       );
-      if (found.source === 'scrape') {
-        this.logger.warn(`Preview for ${trackId} only resolved by scraping`);
-      }
       return found;
     }
 
@@ -141,7 +136,6 @@ export class PreviewLookupService {
       ['isrc', () => this.fromDeezerIsrc(query.isrc)],
       ['itunes', () => this.fromItunes(query)],
       ['deezer', () => this.fromDeezerSearch(query)],
-      ['scrape', () => this.scraper.scrape(trackId)],
     ];
 
     for (const [source, attempt] of attempts) {

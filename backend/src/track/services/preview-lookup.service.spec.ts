@@ -1,7 +1,6 @@
 import { Test } from '@nestjs/testing';
 import { RedisService } from '@redis/redis.service';
 import { AppLoggerService } from '../../logger/logger.service';
-import { PreviewScraperService } from './preview-scraper.service';
 import { PreviewLookupService } from './preview-lookup.service';
 import {
   PREVIEW_CACHE_TTL_SECONDS,
@@ -37,12 +36,10 @@ const deezerHit = {
 describe('PreviewLookupService', () => {
   let service: PreviewLookupService;
   let redis: { get: jest.Mock; set: jest.Mock };
-  let scraper: { scrape: jest.Mock };
   let fetchMock: jest.Mock;
 
   beforeEach(async () => {
     redis = { get: jest.fn().mockResolvedValue(null), set: jest.fn() };
-    scraper = { scrape: jest.fn().mockResolvedValue(null) };
     fetchMock = jest.fn();
     global.fetch = fetchMock as unknown as typeof fetch;
 
@@ -50,7 +47,6 @@ describe('PreviewLookupService', () => {
       providers: [
         PreviewLookupService,
         { provide: RedisService, useValue: redis },
-        { provide: PreviewScraperService, useValue: scraper },
         {
           provide: AppLoggerService,
           useValue: { child: () => ({ warn: jest.fn(), log: jest.fn() }) },
@@ -98,7 +94,7 @@ describe('PreviewLookupService', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('prefers iTunes and never reaches Deezer or the scraper', async () => {
+  it('prefers iTunes and never reaches Deezer', async () => {
     fetchMock.mockResolvedValueOnce(
       itunesResponse([
         {
@@ -111,7 +107,6 @@ describe('PreviewLookupService', () => {
 
     await expect(service.getPreviewUrl('t1', QUERY)).resolves.toBe(ITUNES_URL);
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(scraper.scrape).not.toHaveBeenCalled();
     expect(redis.set).toHaveBeenCalledWith(
       'preview:t1',
       `itunes|${ITUNES_URL}`,
@@ -171,23 +166,6 @@ describe('PreviewLookupService', () => {
     await expect(
       service.getPreviewUrl('t1', { ...QUERY, isrc: 'NOTAREALISRC' }),
     ).resolves.toBe(ITUNES_URL);
-  });
-
-  it('falls back to scraping only when both catalogues miss', async () => {
-    fetchMock
-      .mockResolvedValueOnce(itunesResponse([]))
-      .mockResolvedValueOnce(deezerResponse([]));
-    scraper.scrape.mockResolvedValue('https://p.scdn.co/mp3-preview/abc');
-
-    await expect(service.getPreviewUrl('t1', QUERY)).resolves.toBe(
-      'https://p.scdn.co/mp3-preview/abc',
-    );
-    expect(scraper.scrape).toHaveBeenCalledWith('t1');
-    expect(redis.set).toHaveBeenCalledWith(
-      'preview:t1',
-      'scrape|https://p.scdn.co/mp3-preview/abc',
-      PREVIEW_CACHE_TTL_SECONDS,
-    );
   });
 
   it('survives a source throwing and still tries the next one', async () => {
