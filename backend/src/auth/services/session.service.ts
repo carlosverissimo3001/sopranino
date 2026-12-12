@@ -226,6 +226,32 @@ export class SessionService {
   }
 
   /**
+   * Takes the Spotify id out of every session the user has open, so a browser
+   * that signed in before an unlink stops reading their library too. TTLs are
+   * kept: an unlink is not a sign-in.
+   */
+  async dropSpotifyFromSessions(userId: string): Promise<void> {
+    const sessionIds = await this.redisService
+      .getClient()
+      .smembers(`user-sessions:${userId}`);
+
+    for (const sessionId of sessionIds) {
+      const key = `session:${sessionId}`;
+      const data = await this.redisService.get(key);
+      if (!data) continue;
+      const remaining = await this.redisService.ttl(key);
+      const { spotifyUserId: _dropped, ...rest } = JSON.parse(
+        data,
+      ) as UserSessionDto;
+      await this.redisService.set(
+        key,
+        JSON.stringify(rest),
+        remaining > 0 ? remaining : this.sessionMaxAge,
+      );
+    }
+  }
+
+  /**
    * Delete session (logout)
    */
   async deleteSession(sessionId: string): Promise<void> {

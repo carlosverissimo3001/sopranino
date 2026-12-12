@@ -34,6 +34,7 @@ All URIs are relative to *http://localhost*
 | [**authControllerResendEmailChange**](ApiApi.md#authcontrollerresendemailchange) | **POST** /auth/email-change/resend | Send the link to the pending address again |
 | [**authControllerResendVerification**](ApiApi.md#authcontrollerresendverification) | **POST** /auth/verify-email/resend | Send the verification link again |
 | [**authControllerSignup**](ApiApi.md#authcontrollersignup) | **POST** /auth/signup | Create an account, keeping any guest progress |
+| [**authControllerUnlinkSpotify**](ApiApi.md#authcontrollerunlinkspotify) | **DELETE** /auth/spotify | Disconnect Spotify from the signed-in account |
 | [**authControllerUpdateMe**](ApiApi.md#authcontrollerupdateme) | **PATCH** /auth/me | Update current user profile |
 | [**feedbackControllerSubmit**](ApiApi.md#feedbackcontrollersubmit) | **POST** /feedback | Report a bug or suggest a feature |
 | [**gameControllerGetGameState**](ApiApi.md#gamecontrollergetgamestate) | **GET** /game/{id} | Get current game state |
@@ -2102,6 +2103,68 @@ No authorization required
 |-------------|-------------|------------------|
 | **201** |  |  -  |
 | **409** | That email is already registered |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## authControllerUnlinkSpotify
+
+> authControllerUnlinkSpotify()
+
+Disconnect Spotify from the signed-in account
+
+### Example
+
+```ts
+import {
+  Configuration,
+  ApiApi,
+} from '';
+import type { AuthControllerUnlinkSpotifyRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const config = new Configuration({ 
+    // To configure API key authorization: cookie
+    apiKey: "YOUR API KEY",
+  });
+  const api = new ApiApi(config);
+
+  try {
+    const data = await api.authControllerUnlinkSpotify();
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+This endpoint does not need any parameter.
+
+### Return type
+
+`void` (Empty response body)
+
+### Authorization
+
+[cookie](../README.md#cookie)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: Not defined
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **204** | Spotify is unlinked and the data it gave us is deleted |  -  |
+| **409** | Spotify is the only way into this account |  -  |
 
 [[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
 

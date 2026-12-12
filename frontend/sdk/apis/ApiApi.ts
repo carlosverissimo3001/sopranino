@@ -1648,6 +1648,34 @@ export class ApiApi extends runtime.BaseAPI {
     }
 
     /**
+     * Disconnect Spotify from the signed-in account
+     */
+    async authControllerUnlinkSpotifyRaw(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/auth/spotify`;
+
+        const response = await this.request({
+            path: urlPath,
+            method: 'DELETE',
+            headers: headerParameters,
+            query: queryParameters,
+        }, initOverrides);
+
+        return new runtime.VoidApiResponse(response);
+    }
+
+    /**
+     * Disconnect Spotify from the signed-in account
+     */
+    async authControllerUnlinkSpotify(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
+        await this.authControllerUnlinkSpotifyRaw(initOverrides);
+    }
+
+    /**
      * Update current user profile
      */
     async authControllerUpdateMeRaw(requestParameters: AuthControllerUpdateMeRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<AuthMeResponseDto>> {

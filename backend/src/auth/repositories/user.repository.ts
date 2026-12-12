@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { User as PrismaUser } from '@prisma/client';
+import { AvatarSource, User as PrismaUser } from '@prisma/client';
 import { UserEntity } from '../entities/user.entity';
 import { PrismaService } from '@prisma/prisma.service';
 import { UpsertUserDto } from '../dto/upsert-user.dto';
@@ -224,6 +224,28 @@ export class UserRepository {
   }
 
   /** Adds Google as another way into an account the player is signed in to. */
+  /**
+   * Forgets everything this row holds because of Spotify: the link itself, the
+   * refresh token, and the picture and country copied from the Spotify profile.
+   * A player who had uploaded their own picture keeps it, shown in place of the
+   * one that is going.
+   */
+  async unlinkSpotify(
+    userId: string,
+    keepCustomAvatar: boolean,
+  ): Promise<void> {
+    await this.prismaService.user.update({
+      where: { id: userId },
+      data: {
+        spotifyUserId: null,
+        encryptedRefreshToken: null,
+        avatarUrl: null,
+        country: null,
+        ...(keepCustomAvatar && { avatarSource: AvatarSource.CUSTOM }),
+      },
+    });
+  }
+
   async setGoogleUserId(userId: string, googleUserId: string): Promise<void> {
     await this.prismaService.user.update({
       where: { id: userId },

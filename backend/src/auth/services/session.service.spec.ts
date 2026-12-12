@@ -108,4 +108,41 @@ describe('SessionService', () => {
       `user-session:${USER_ID}`,
     );
   });
+
+  it('drops the Spotify id from every open session, keeping their TTLs', async () => {
+    const stored = (id: string) =>
+      JSON.stringify({
+        sessionId: id,
+        userId: USER_ID,
+        spotifyUserId: 'spotify-1',
+        googleUserId: 'google-1',
+        displayName: 'Vinyl Chorus',
+        isTrusted: false,
+        createdAt: 1,
+      });
+    mockRedisClient.smembers.mockResolvedValueOnce(['s1', 's2', 'gone']);
+    mockRedisService.get.mockImplementation((key: string) =>
+      Promise.resolve(
+        key === 'session:gone' ? null : stored(key.replace('session:', '')),
+      ),
+    );
+    mockRedisService.ttl.mockResolvedValueOnce(120).mockResolvedValueOnce(-1);
+
+    await service.dropSpotifyFromSessions(USER_ID);
+
+    expect(mockRedisClient.smembers).toHaveBeenCalledWith(
+      `user-sessions:${USER_ID}`,
+    );
+    expect(mockRedisService.set).toHaveBeenCalledTimes(2);
+    const [[key1, json1, ttl1], [, json2, ttl2]] =
+      mockRedisService.set.mock.calls;
+    expect(key1).toBe('session:s1');
+    expect(ttl1).toBe(120);
+    expect(ttl2).toBe(604800);
+    for (const json of [json1, json2]) {
+      const session = JSON.parse(json) as UserSessionDto;
+      expect(session.spotifyUserId).toBeUndefined();
+      expect(session.googleUserId).toBe('google-1');
+    }
+  });
 });
