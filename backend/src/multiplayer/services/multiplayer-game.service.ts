@@ -1,6 +1,7 @@
 import { TrackArtistsService } from '../../track/services/track-artists.service';
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Inject,
   Injectable,
@@ -237,12 +238,20 @@ export class MultiplayerGameService {
     const nextRound = activeSession.currentRound + 1;
     const { status, gameOver } = calculateNextState(result, nextRound);
 
-    await this.gameSessionRepository.updateSessionProgress(activeSession.id, {
-      currentRound: nextRound,
-      guesses: updatedGuesses,
-      status,
-      completedAt: gameOver ? new Date() : null,
-    });
+    // Only the guess that claims the round goes on to score it.
+    const claimed = await this.gameSessionRepository.updateSessionProgress(
+      activeSession.id,
+      {
+        fromRound: activeSession.currentRound,
+        currentRound: nextRound,
+        guesses: updatedGuesses,
+        status,
+        completedAt: gameOver ? new Date() : null,
+      },
+    );
+    if (!claimed) {
+      throw new ConflictException('This round was already answered');
+    }
 
     // If round is over, update player's total score
     if (gameOver) {

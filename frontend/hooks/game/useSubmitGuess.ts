@@ -2,6 +2,7 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { isRoundAlreadyAnswered } from '@/lib/api-error';
 import { queryKeys } from '@/lib/queryKeys';
 import { api } from '@/sdk/client';
 import type {
@@ -131,7 +132,14 @@ export function useSubmitGuess() {
         }
       }
     },
-    onError: (_error, variables, context) => {
+    onError: (error, variables, context) => {
+      if (isRoundAlreadyAnswered(error)) {
+        // Another guess took this round: show the game as it now stands.
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.game.state(variables.sessionId),
+        });
+        return;
+      }
       if (context?.previousState != null) {
         queryClient.setQueryData<GameStateDto>(
           queryKeys.game.state(variables.sessionId),

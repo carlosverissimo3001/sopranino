@@ -7,6 +7,7 @@ import { TrackService } from '@/track/services/track.service';
 import { AuthService } from '@auth/services/auth.service';
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -521,6 +522,31 @@ export class GameService {
     const nextRound = game.currentRound + 1;
     const { status, gameOver } = calculateNextState(result, nextRound);
 
+    const choiceTrackIds =
+      !gameOver &&
+      nextRound === MAX_ROUNDS - 1 &&
+      game.choiceTrackIds.length === 0
+        ? await this.choiceService.pickChoiceIds(game, track)
+        : undefined;
+
+    // The write claims the round before anything else counts it. A guess
+    // that lost the race throws here, so it neither records stats nor tells
+    // its caller whether it was right.
+    const claimed = await this.gameSessionRepository.updateSessionProgress(
+      gameSessionId,
+      {
+        fromRound: game.currentRound,
+        currentRound: nextRound,
+        guesses: updatedGuesses,
+        status,
+        completedAt: gameOver ? new Date() : undefined,
+        choiceTrackIds,
+      },
+    );
+    if (!claimed) {
+      throw new ConflictException('This round was already answered');
+    }
+
     if (gameOver && game.userId) {
       const lastGameRound =
         result === GuessResult.Correct ? game.currentRound : nextRound;
@@ -531,21 +557,6 @@ export class GameService {
         mode: game.mode,
       });
     }
-
-    const choiceTrackIds =
-      !gameOver &&
-      nextRound === MAX_ROUNDS - 1 &&
-      game.choiceTrackIds.length === 0
-        ? await this.choiceService.pickChoiceIds(game, track)
-        : undefined;
-
-    await this.gameSessionRepository.updateSessionProgress(gameSessionId, {
-      currentRound: nextRound,
-      guesses: updatedGuesses,
-      status,
-      completedAt: gameOver ? new Date() : undefined,
-      choiceTrackIds,
-    });
 
     const hints =
       !gameOver && track.previewUrl

@@ -23,3 +23,12 @@ export async function getApiErrorMessage(error: unknown): Promise<string> {
   if (error instanceof Error) return error.message;
   return 'An error occurred';
 }
+
+/**
+ * A guess the server refused because another one, from a second tab or a
+ * double tap, already answered that round. Not a failure to report: the
+ * round moved on, and the caller should just reload it.
+ */
+export function isRoundAlreadyAnswered(error: unknown): boolean {
+  return error instanceof ResponseError && error.response?.status === 409;
+}

@@ -61,17 +61,27 @@ export class MultiplayerGameSessionRepository {
     });
   }
 
+  /**
+   * Moves a round on from `fromRound` only if it is still playing that round,
+   * so of two guesses sent at once only one lands. Returns whether this call
+   * won the round.
+   */
   async updateSessionProgress(
     sessionId: string,
     data: {
+      fromRound: number;
       currentRound: number;
       guesses: GuessHistoryDto[];
       status: GameStatus;
       completedAt?: Date | null;
     },
-  ): Promise<void> {
-    await this.prisma.gameSession.update({
-      where: { id: sessionId },
+  ): Promise<boolean> {
+    const { count } = await this.prisma.gameSession.updateMany({
+      where: {
+        id: sessionId,
+        currentRound: data.fromRound,
+        status: GameStatus.PLAYING,
+      },
       data: {
         currentRound: data.currentRound,
         guesses: data.guesses as unknown as InputJsonValue,
@@ -79,6 +89,7 @@ export class MultiplayerGameSessionRepository {
         completedAt: data.completedAt ?? null,
       },
     });
+    return count === 1;
   }
 
   async countCompletedByPlayer(roomId: string): Promise<Map<string, number>> {

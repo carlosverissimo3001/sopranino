@@ -1,6 +1,10 @@
 import { TrackArtistsService } from '../../track/services/track-artists.service';
 import { Test, TestingModule } from '@nestjs/testing';
-import { NotFoundException, BadRequestException } from '@nestjs/common';
+import {
+  NotFoundException,
+  BadRequestException,
+  ConflictException,
+} from '@nestjs/common';
 import { FameTier, GameMode, GameStatus, TrackGroupType } from '@prisma/client';
 import { GameService } from './game.service';
 import { ChoiceService } from './choice.service';
@@ -242,6 +246,29 @@ describe('GameService', () => {
       );
       expect(result.hints).toContainEqual(
         expect.objectContaining({ label: 'Year', value: '2024' }),
+      );
+    });
+
+    it('refuses a guess that lost its round to another sent at once, and counts nothing', async () => {
+      mockAuthService.getUserBySessionId.mockResolvedValue({
+        id: OWNER_USER_ID,
+      });
+      // The last round, so a skip would end the game and record it.
+      mockGameSessionRepository.findByIdWithTrack.mockResolvedValue({
+        ...makeGameSession({ currentRound: MAX_ROUNDS - 1 }),
+        track: mockTrack,
+      });
+      mockGameSessionRepository.updateSessionProgress.mockResolvedValue(false);
+
+      await expect(
+        service.submitGuess(OWNER_SESSION_ID, GAME_ID, { skip: true }),
+      ).rejects.toThrow(ConflictException);
+      expect(mockGameStatsService.recordFinishedGame).not.toHaveBeenCalled();
+      expect(
+        mockGameSessionRepository.updateSessionProgress,
+      ).toHaveBeenCalledWith(
+        GAME_ID,
+        expect.objectContaining({ fromRound: MAX_ROUNDS - 1 }),
       );
     });
 
