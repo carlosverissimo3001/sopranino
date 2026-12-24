@@ -42,6 +42,11 @@ export class GameSessionEntity {
   })
   fameTier?: FameTier;
 
+  @ApiPropertyOptional({
+    description: "For a daily, the date whose song it is, in the player's zone",
+  })
+  dailyDate?: Date;
+
   @ApiProperty({
     description: "The last round's choices, answer included, once offered",
     type: String,

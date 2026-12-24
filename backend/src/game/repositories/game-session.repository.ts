@@ -1,6 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { startOfDay } from 'date-fns';
-import { TZDate } from '@date-fns/tz';
 import { PrismaService } from '@prisma/prisma.service';
 import { Prisma, GameStatus, GameMode } from '@prisma/client';
 import { InputJsonValue } from '@prisma/client/runtime/client';
@@ -14,6 +12,7 @@ import {
 } from '../../utils/mappers';
 import { TrackEntity } from '../../track/entities/track.entity';
 import { skipTake } from '../../utils/pagination/paginate';
+import { dailyDateIn } from '../../daily/utils/daily-date';
 
 @Injectable()
 export class GameSessionRepository {
@@ -108,22 +107,65 @@ export class GameSessionRepository {
   }
 
   /**
-   * Finds today's daily game session for a user (isDaily true, createdAt >= startOfToday).
+   * The daily a player has started for their own today, if any: the session
+   * keyed by the date where they are, not by when it was created.
    */
   async findTodayDailySession(
     userId: string,
     timezone: string,
   ): Promise<GameSessionEntity | null> {
-    const today = startOfDay(new TZDate(new Date(), timezone));
-    const session = await this.prisma.gameSession.findFirst({
-      where: {
-        userId,
-        mode: GameMode.DAILY,
-        createdAt: { gte: today },
-      },
-      orderBy: { createdAt: 'desc' },
+    return this.findDailySession(userId, dailyDateIn(timezone));
+  }
+
+  async findDailySession(
+    userId: string,
+    dailyDate: Date,
+  ): Promise<GameSessionEntity | null> {
+    const session = await this.prisma.gameSession.findUnique({
+      where: { userId_dailyDate: { userId, dailyDate } },
     });
     return session ? mapGameSession(session as PrismaGameSessionResult) : null;
+  }
+
+  /**
+   * Starts the player's daily for a date, or hands back the one already
+   * started. Two starts sent at once both get here; the insert skips a clash
+   * on the (user, date) key rather than failing, which inside a transaction
+   * would abort everything after it, and both callers read back the one row.
+   */
+  async createDailySession({
+    userId,
+    trackId,
+    playlistId,
+    dailyDate,
+  }: {
+    userId: string;
+    trackId: string;
+    playlistId: string;
+    dailyDate: Date;
+  }): Promise<GameSessionEntity> {
+    await this.prisma.gameSession.createMany({
+      data: [
+        {
+          userId,
+          trackId,
+          playlistId,
+          dailyDate,
+          mode: GameMode.DAILY,
+          currentRound: 0,
+          guesses: [],
+          status: GameStatus.PLAYING,
+        },
+      ],
+      skipDuplicates: true,
+    });
+    const session = await this.findDailySession(userId, dailyDate);
+    if (!session) {
+      throw new Error(
+        `Daily for ${userId} on ${dailyDate.toISOString()} vanished`,
+      );
+    }
+    return session;
   }
 
   /**

@@ -25,6 +25,7 @@ import { ChoiceService } from './choice.service';
 import { AppLoggerService } from '../../logger/logger.service';
 import { StreakService } from '../../streak/services/streak.service';
 import { TrackMetadataVo } from '../../track/vo/track-metadata.vo';
+import { dailyDateIn } from '../../daily/utils/daily-date';
 import { UserPreferencesService } from '../../user-preferences/services/user-preferences.service';
 import { GuessResult, MAX_ROUNDS, ROUND_DURATIONS } from '../consts';
 import { PlayedTodayDto } from '../dto/daily/played-today.dto';
@@ -146,7 +147,7 @@ export class GameService {
     // The daily is one song a day for everyone, so it never looks at whose
     // library this is.
     if (mode === GameMode.DAILY) {
-      return this.startDailyGame(userId);
+      return this.startDailyGame(userId, dailyDateIn(userTimezone));
     }
 
     // A group is the pool narrowed to a set someone chose, so it takes the
@@ -204,12 +205,16 @@ export class GameService {
   }
 
   /**
-   * The same track for everyone on the same UTC day. Whether the player has a
+   * The same track for everyone on the same date. Whether the player has a
    * Spotify library makes no difference, which is what lets a result be
-   * compared at all.
+   * compared at all. The date is the player's own, so the song turns over at
+   * their midnight, when the countdown and the streak do.
    */
-  private async startDailyGame(userId: string): Promise<GameStateDto> {
-    const track = await this.dailyTrackService.today();
+  private async startDailyGame(
+    userId: string,
+    dailyDate: Date,
+  ): Promise<GameStateDto> {
+    const track = await this.dailyTrackService.trackForDay(dailyDate);
     const previewUrl = await this.trackService.resolvePreview(track);
     if (!previewUrl) {
       throw new BadRequestException(
@@ -217,14 +222,11 @@ export class GameService {
       );
     }
 
-    const game = await this.gameSessionRepository.createSession({
-      user: { connect: { id: userId } },
+    const game = await this.gameSessionRepository.createDailySession({
+      userId,
+      trackId: track.id,
       playlistId: POOL_PLAYLIST_ID,
-      mode: GameMode.DAILY,
-      track: { connect: { id: track.id } },
-      currentRound: 0,
-      guesses: [],
-      status: GameStatus.PLAYING,
+      dailyDate,
     });
 
     this.trackService.enrichInBackground(track);
@@ -695,7 +697,9 @@ export class GameService {
     const guessPattern = guesses.map((g) => guessToEmoji(g.result)).join('');
     const isWin = game.status === GameStatus.WON;
 
-    const dateSource = game.completedAt ?? game.createdAt;
+    // The date whose song it was, so a round that ran past midnight still
+    // shares the number of the song it played.
+    const dateSource = game.dailyDate ?? game.completedAt ?? game.createdAt;
     const gameNum = gameNumberFromDate(dateSource);
     // FRONTEND_URL, not an APP_URL of its own: CORS already refuses every
     // request unless it is set, so it cannot be missing in a deployment that
