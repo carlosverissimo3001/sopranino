@@ -48,6 +48,7 @@ const mockSessionService = {
   consumePkceState: jest.fn(),
   getSession: jest.fn(),
   deleteSession: jest.fn(),
+  deleteSessionsForUser: jest.fn(),
   createSession: jest.fn(),
 };
 
@@ -147,6 +148,42 @@ describe('GoogleAuthService', () => {
       expect(mockSessionService.createSession).toHaveBeenCalledWith(
         expect.objectContaining({ userId: account.id }),
       );
+    });
+
+    it('signs out whoever made an account on the address before its owner proved it', async () => {
+      const squatted = makeUser({
+        email: EMAIL,
+        passwordHash: 'hash',
+        emailVerifiedAt: undefined,
+      });
+      mockUserRepository.findByEmail.mockResolvedValue(squatted);
+      mockUserRepository.linkGoogle.mockResolvedValue({
+        ...squatted,
+        googleUserId: GOOGLE_SUB,
+      });
+
+      await service.handleCallback('code', 'state');
+
+      expect(mockSessionService.deleteSessionsForUser).toHaveBeenCalledWith(
+        squatted.id,
+      );
+      // The owner is signed in afterwards, on a session of their own.
+      expect(mockSessionService.createSession).toHaveBeenCalledWith(
+        expect.objectContaining({ userId: squatted.id }),
+      );
+    });
+
+    it('leaves the sessions of an account whose address was already proved', async () => {
+      const account = makeUser({ email: EMAIL, emailVerifiedAt: new Date() });
+      mockUserRepository.findByEmail.mockResolvedValue(account);
+      mockUserRepository.linkGoogle.mockResolvedValue({
+        ...account,
+        googleUserId: GOOGLE_SUB,
+      });
+
+      await service.handleCallback('code', 'state');
+
+      expect(mockSessionService.deleteSessionsForUser).not.toHaveBeenCalled();
     });
 
     it('never links by an address Google has not verified', async () => {
