@@ -1,30 +1,21 @@
 import { Test } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { AuthTokenType } from '@prisma/client';
-import { AppLoggerService } from '../../logger/logger.service';
 import { EmailService } from '../../email/services/email.service';
 import { AuthTokenRepository } from '../repositories/auth-token.repository';
 import { UserRepository } from '../repositories/user.repository';
+import { EmailClaimService } from './email-claim.service';
 import { EmailSendLimiter } from './email-send-limiter.service';
 import { EmailVerificationService } from './email-verification.service';
 import { hashAuthToken } from '../utils/auth-token';
 
-const mockTokenRepository = {
-  issue: jest.fn(),
-  findByHash: jest.fn(),
-  consume: jest.fn(),
-};
-const mockUserRepository = {
-  markEmailVerified: jest.fn(),
-  findById: jest.fn(),
-};
+const mockTokenRepository = { issue: jest.fn(), findByHash: jest.fn() };
+const mockUserRepository = { findEmailClaimants: jest.fn() };
+const mockClaims = { spend: jest.fn() };
 const mockEmailService = { send: jest.fn() };
 const mockLimiter = { claim: jest.fn() };
 
 async function build() {
-  const logger = new AppLoggerService();
-  jest.spyOn(logger, 'log').mockImplementation(() => {});
-
   const module = await Test.createTestingModule({
     providers: [
       EmailVerificationService,
@@ -32,11 +23,11 @@ async function build() {
       { provide: UserRepository, useValue: mockUserRepository },
       { provide: EmailService, useValue: mockEmailService },
       { provide: EmailSendLimiter, useValue: mockLimiter },
+      { provide: EmailClaimService, useValue: mockClaims },
       {
         provide: ConfigService,
         useValue: { get: () => 'https://unpaused.test' },
       },
-      { provide: AppLoggerService, useValue: logger },
     ],
   }).compile();
 
@@ -48,10 +39,7 @@ describe('EmailVerificationService', () => {
     jest.clearAllMocks();
     mockLimiter.claim.mockResolvedValue(true);
     mockEmailService.send.mockResolvedValue(true);
-    mockUserRepository.findById.mockResolvedValue({
-      id: 'user-1',
-      email: 'player@example.com',
-    });
+    mockUserRepository.findEmailClaimants.mockResolvedValue(['user-1']);
   });
 
   describe('send', () => {
@@ -79,6 +67,17 @@ describe('EmailVerificationService', () => {
       expect(mockEmailService.send).not.toHaveBeenCalled();
     });
 
+    it('says in the mail alone that other accounts are on the address', async () => {
+      const service = await build();
+      await service.send('user-1', 'player@example.com');
+      mockUserRepository.findEmailClaimants.mockResolvedValue(['a', 'user-1']);
+      await service.send('user-1', 'player@example.com');
+
+      const [[alone], [contested]] = mockEmailService.send.mock.calls;
+      expect(alone.text).not.toContain('More than one account');
+      expect(contested.text).toContain('More than one account');
+    });
+
     it('records the address the link was sent to, not just the user', async () => {
       const service = await build();
       await service.send('user-1', 'player@example.com');
@@ -94,86 +93,27 @@ describe('EmailVerificationService', () => {
   });
 
   describe('confirm', () => {
-    const live = {
-      id: 'token-row',
-      userId: 'user-1',
-      email: 'player@example.com',
-      expiresAt: new Date(Date.now() + 60_000),
-    };
-
-    it('verifies the address the link was issued for', async () => {
-      mockTokenRepository.findByHash.mockResolvedValue(live);
-      const service = await build();
-
-      await expect(service.confirm('a-token')).resolves.toBe(true);
-      expect(mockUserRepository.markEmailVerified).toHaveBeenCalledWith(
-        'user-1',
-        'player@example.com',
-      );
-    });
-
     it('looks the token up by its hash, never by the token', async () => {
-      mockTokenRepository.findByHash.mockResolvedValue(live);
       const service = await build();
+      const record = { id: 'token-row' };
+      mockTokenRepository.findByHash.mockResolvedValue(record);
+      mockClaims.spend.mockResolvedValue('done');
 
-      await service.confirm('a-token');
+      await expect(service.confirm('a-token', 'session')).resolves.toBe('done');
 
       expect(mockTokenRepository.findByHash).toHaveBeenCalledWith(
         hashAuthToken('a-token'),
         AuthTokenType.EMAIL_VERIFICATION,
       );
-    });
-
-    it('spends the link, so a second click does nothing', async () => {
-      mockTokenRepository.findByHash.mockResolvedValue(live);
-      const service = await build();
-
-      await service.confirm('a-token');
-
-      expect(mockTokenRepository.consume).toHaveBeenCalledWith('token-row');
-    });
-
-    it('refuses an expired link and verifies nobody', async () => {
-      mockTokenRepository.findByHash.mockResolvedValue({
-        ...live,
-        expiresAt: new Date(Date.now() - 1),
-      });
-      const service = await build();
-
-      await expect(service.confirm('a-token')).resolves.toBe(false);
-      expect(mockUserRepository.markEmailVerified).not.toHaveBeenCalled();
-    });
-
-    it('spends an expired link too, rather than leaving it to be retried', async () => {
-      mockTokenRepository.findByHash.mockResolvedValue({
-        ...live,
-        expiresAt: new Date(Date.now() - 1),
-      });
-      const service = await build();
-
-      await service.confirm('a-token');
-
-      expect(mockTokenRepository.consume).toHaveBeenCalledWith('token-row');
-    });
-
-    it('refuses a link for an address the account has moved off', async () => {
-      mockTokenRepository.findByHash.mockResolvedValue(live);
-      mockUserRepository.findById.mockResolvedValue({
-        id: 'user-1',
-        email: 'new@example.com',
-      });
-      const service = await build();
-
-      await expect(service.confirm('a-token')).resolves.toBe(false);
-      expect(mockUserRepository.markEmailVerified).not.toHaveBeenCalled();
+      expect(mockClaims.spend).toHaveBeenCalledWith(record, 'session');
     });
 
     it('refuses a token nobody issued', async () => {
       mockTokenRepository.findByHash.mockResolvedValue(null);
       const service = await build();
 
-      await expect(service.confirm('made-up')).resolves.toBe(false);
-      expect(mockUserRepository.markEmailVerified).not.toHaveBeenCalled();
+      await expect(service.confirm('made-up')).resolves.toBe('dead');
+      expect(mockClaims.spend).not.toHaveBeenCalled();
     });
   });
 });

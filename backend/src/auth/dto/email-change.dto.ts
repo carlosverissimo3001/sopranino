@@ -23,4 +23,11 @@ export class EmailChangeResultDto {
       'Whether the link was live. False covers wrong, expired, used and replaced alike.',
   })
   done: boolean;
+
+  @ApiProperty({
+    example: false,
+    description:
+      'The link is good, but other accounts are waiting on the address too and this browser is signed in to none of them. Sign in and open it again.',
+  })
+  signInFirst: boolean;
 }

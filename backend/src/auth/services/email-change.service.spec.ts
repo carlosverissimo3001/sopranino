@@ -11,6 +11,7 @@ import { AppLoggerService } from '../../logger/logger.service';
 import { EmailService } from '../../email/services/email.service';
 import { AuthTokenRepository } from '../repositories/auth-token.repository';
 import { UserRepository } from '../repositories/user.repository';
+import { EmailClaimService } from './email-claim.service';
 import { EmailSendLimiter } from './email-send-limiter.service';
 import { EmailChangeService } from './email-change.service';
 import { hashAuthToken } from '../utils/auth-token';
@@ -31,10 +32,10 @@ const mockTokenRepository = {
 const mockUserRepository = {
   findById: jest.fn(),
   findByEmail: jest.fn(),
-  markEmailVerified: jest.fn(),
 };
 const mockEmailService = { send: jest.fn() };
 const mockLimiter = { claim: jest.fn() };
+const mockClaims = { spend: jest.fn() };
 
 const player = {
   id: 'user-1',
@@ -55,6 +56,7 @@ async function build() {
       { provide: UserRepository, useValue: mockUserRepository },
       { provide: EmailService, useValue: mockEmailService },
       { provide: EmailSendLimiter, useValue: mockLimiter },
+      { provide: EmailClaimService, useValue: mockClaims },
       {
         provide: ConfigService,
         useValue: { get: () => 'https://unpaused.test' },
@@ -105,7 +107,7 @@ describe('EmailChangeService', () => {
       const service = await build();
       await ask(service);
 
-      expect(mockUserRepository.markEmailVerified).not.toHaveBeenCalled();
+      expect(mockClaims.spend).not.toHaveBeenCalled();
     });
 
     it('tells a verified old address, with a way to cancel', async () => {
@@ -166,8 +168,21 @@ describe('EmailChangeService', () => {
       );
     });
 
+    it('goes ahead when somebody only claimed the address, unproven', async () => {
+      mockUserRepository.findByEmail.mockResolvedValue({ id: 'squatter' });
+      const service = await build();
+      await ask(service);
+
+      expect(mockEmailService.send).toHaveBeenCalledWith(
+        expect.objectContaining({ to: 'new@example.com' }),
+      );
+    });
+
     it('refuses an address another account holds, as sign-up does', async () => {
-      mockUserRepository.findByEmail.mockResolvedValue({ id: 'someone-else' });
+      mockUserRepository.findByEmail.mockResolvedValue({
+        id: 'someone-else',
+        emailVerifiedAt: new Date(),
+      });
       const service = await build();
 
       await expect(ask(service)).rejects.toThrow(
@@ -197,73 +212,26 @@ describe('EmailChangeService', () => {
   });
 
   describe('confirm', () => {
-    const live = {
-      id: 'token-row',
-      userId: 'user-1',
-      email: 'new@example.com',
-      expiresAt: new Date(Date.now() + 60_000),
-    };
-
-    it('makes the new address the email, verified', async () => {
-      mockTokenRepository.findByHash.mockResolvedValue(live);
+    it('spends the link for whoever the address belongs to', async () => {
+      const record = { id: 'token-row' };
+      mockTokenRepository.findByHash.mockResolvedValue(record);
+      mockClaims.spend.mockResolvedValue('done');
       const service = await build();
 
-      await expect(service.confirm('a-token')).resolves.toBe(true);
+      await expect(service.confirm('a-token', 'session')).resolves.toBe('done');
+
       expect(mockTokenRepository.findByHash).toHaveBeenCalledWith(
         hashAuthToken('a-token'),
         AuthTokenType.EMAIL_CHANGE,
       );
-      expect(mockUserRepository.markEmailVerified).toHaveBeenCalledWith(
-        'user-1',
-        'new@example.com',
-      );
-    });
-
-    it('retires every link sent for the old address', async () => {
-      mockTokenRepository.findByHash.mockResolvedValue(live);
-      const service = await build();
-
-      await service.confirm('a-token');
-
-      expect(mockTokenRepository.retire).toHaveBeenCalledWith(
-        'user-1',
-        expect.arrayContaining([
-          AuthTokenType.EMAIL_VERIFICATION,
-          AuthTokenType.PASSWORD_RESET,
-          AuthTokenType.EMAIL_CHANGE_CANCEL,
-        ]),
-      );
-    });
-
-    it('refuses when a proven account took the address meanwhile', async () => {
-      mockTokenRepository.findByHash.mockResolvedValue(live);
-      mockUserRepository.findByEmail.mockResolvedValue({
-        id: 'someone-else',
-        emailVerifiedAt: new Date(),
-      });
-      const service = await build();
-
-      await expect(service.confirm('a-token')).resolves.toBe(false);
-      expect(mockUserRepository.markEmailVerified).not.toHaveBeenCalled();
-    });
-
-    it('refuses and spends an expired link', async () => {
-      mockTokenRepository.findByHash.mockResolvedValue({
-        ...live,
-        expiresAt: new Date(Date.now() - 1),
-      });
-      const service = await build();
-
-      await expect(service.confirm('a-token')).resolves.toBe(false);
-      expect(mockTokenRepository.consume).toHaveBeenCalledWith('token-row');
-      expect(mockUserRepository.markEmailVerified).not.toHaveBeenCalled();
+      expect(mockClaims.spend).toHaveBeenCalledWith(record, 'session');
     });
 
     it('refuses a link that was replaced or cancelled', async () => {
       mockTokenRepository.findByHash.mockResolvedValue(null);
       const service = await build();
 
-      await expect(service.confirm('gone')).resolves.toBe(false);
+      await expect(service.confirm('gone')).resolves.toBe('dead');
     });
   });
 

@@ -19,6 +19,7 @@ import {
   emailChangeConfirmEmail,
   emailChangeNoticeEmail,
 } from '../emails/email-change.email';
+import { EmailClaimService, EmailLinkOutcome } from './email-claim.service';
 import { EmailSendLimiter } from './email-send-limiter.service';
 
 /**
@@ -36,6 +37,7 @@ export class EmailChangeService {
     private readonly tokenRepository: AuthTokenRepository,
     private readonly emailService: EmailService,
     private readonly limiter: EmailSendLimiter,
+    private readonly claims: EmailClaimService,
     configService: ConfigService,
     appLogger: AppLoggerService,
   ) {
@@ -63,8 +65,9 @@ export class EmailChangeService {
     if (newEmail === user.email) {
       throw new BadRequestException('That is already your email');
     }
-    // The signed in owner learns nothing new here: sign-up says the same.
-    if (await this.userRepository.findByEmail(newEmail)) {
+    // The signed in owner learns nothing new here: sign-up says the same. An
+    // address somebody only claimed is not theirs to keep others off.
+    if ((await this.userRepository.findByEmail(newEmail))?.emailVerifiedAt) {
       throw new ConflictException('That email is already registered');
     }
 
@@ -134,32 +137,15 @@ export class EmailChangeService {
    * Spends a link from the new inbox. The address becomes the email and is
    * verified in one step, since reading the link is the proof.
    */
-  async confirm(token: string): Promise<boolean> {
-    const record = await this.spend(token, AuthTokenType.EMAIL_CHANGE);
-    if (!record) {
-      return false;
-    }
-
-    // Taken by a proven account since the request. An unproven claim loses it
-    // to this one, as it would to any verification.
-    const holder = await this.userRepository.findByEmail(record.email);
-    if (holder && holder.id !== record.userId && holder.emailVerifiedAt) {
-      return false;
-    }
-
-    await this.userRepository.markEmailVerified(record.userId, record.email);
-
-    // Every link still out was sent to the old address or for it; spending
-    // one now would act on an address that is no longer the account's.
-    await this.tokenRepository.retire(record.userId, [
-      AuthTokenType.EMAIL_VERIFICATION,
-      AuthTokenType.PASSWORD_RESET,
+  async confirm(
+    token: string,
+    currentSessionId?: string,
+  ): Promise<EmailLinkOutcome> {
+    const record = await this.tokenRepository.findByHash(
+      hashAuthToken(token),
       AuthTokenType.EMAIL_CHANGE,
-      AuthTokenType.EMAIL_CHANGE_CANCEL,
-    ]);
-
-    this.logger.log(`Changed the email of user ${record.userId}`);
-    return true;
+    );
+    return record ? this.claims.spend(record, currentSessionId) : 'dead';
   }
 
   /** Spends the link sent to the old address. */

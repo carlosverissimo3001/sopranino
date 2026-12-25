@@ -7,6 +7,7 @@
 Name | Type
 ------------ | -------------
 `done` | boolean
+`signInFirst` | boolean
 
 ## Example
 
@@ -16,6 +17,7 @@ import type { EmailChangeResultDto } from ''
 // TODO: Update the object below with actual values
 const example = {
   "done": false,
+  "signInFirst": false,
 } satisfies EmailChangeResultDto
 
 console.log(example)

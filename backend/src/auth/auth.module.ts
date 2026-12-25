@@ -12,6 +12,7 @@ import { UserRepository } from './repositories/user.repository';
 import { ProvisioningSessionGuard } from '../utils/guards/provisioning-session.guard';
 import { AuthTokenRepository } from './repositories/auth-token.repository';
 import { EmailSendLimiter } from './services/email-send-limiter.service';
+import { EmailClaimService } from './services/email-claim.service';
 import { EmailVerificationService } from './services/email-verification.service';
 import { PasswordResetService } from './services/password-reset.service';
 import { EmailChangeService } from './services/email-change.service';
@@ -32,6 +33,7 @@ import { UserPreferencesStoreModule } from '../user-preferences/user-preferences
     UserRepository,
     AuthTokenRepository,
     EmailSendLimiter,
+    EmailClaimService,
     EmailVerificationService,
     PasswordResetService,
     EmailChangeService,

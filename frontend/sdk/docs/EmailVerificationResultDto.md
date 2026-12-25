@@ -7,6 +7,7 @@
 Name | Type
 ------------ | -------------
 `verified` | boolean
+`signInFirst` | boolean
 
 ## Example
 
@@ -16,6 +17,7 @@ import type { EmailVerificationResultDto } from ''
 // TODO: Update the object below with actual values
 const example = {
   "verified": false,
+  "signInFirst": false,
 } satisfies EmailVerificationResultDto
 
 console.log(example)

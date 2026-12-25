@@ -428,8 +428,16 @@ export class AuthController {
   @ApiResponse({ status: 200, type: EmailVerificationResultDto })
   async confirmEmail(
     @Body() dto: ConfirmEmailDto,
+    @Req() req: Request,
   ): Promise<EmailVerificationResultDto> {
-    return { verified: await this.emailVerification.confirm(dto.token) };
+    const outcome = await this.emailVerification.confirm(
+      dto.token,
+      req.cookies?.[SESSION_COOKIE_NAME] as string | undefined,
+    );
+    return {
+      verified: outcome === 'done',
+      signInFirst: outcome === 'sign-in-first',
+    };
   }
 
   @Post('password-reset')
@@ -589,8 +597,16 @@ export class AuthController {
   @ApiResponse({ status: 200, type: EmailChangeResultDto })
   async confirmEmailChange(
     @Body() dto: ConfirmEmailDto,
+    @Req() req: Request,
   ): Promise<EmailChangeResultDto> {
-    return { done: await this.emailChange.confirm(dto.token) };
+    const outcome = await this.emailChange.confirm(
+      dto.token,
+      req.cookies?.[SESSION_COOKIE_NAME] as string | undefined,
+    );
+    return {
+      done: outcome === 'done',
+      signInFirst: outcome === 'sign-in-first',
+    };
   }
 
   @Post('email-change/cancel')
@@ -607,7 +623,10 @@ export class AuthController {
   async cancelEmailChangeByLink(
     @Body() dto: ConfirmEmailDto,
   ): Promise<EmailChangeResultDto> {
-    return { done: await this.emailChange.cancel(dto.token) };
+    return {
+      done: await this.emailChange.cancel(dto.token),
+      signInFirst: false,
+    };
   }
 
   @Post('logout')

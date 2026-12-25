@@ -15,7 +15,9 @@ model User {
   id                    String       @id @default(uuid())
   spotifyUserId         String?      @unique @map("spotify_user_id")
   googleUserId          String?      @unique @map("google_user_id")
-  email                 String?      @unique
+  /// Unique only once verified, by a partial index the migration adds: an
+  /// unverified address is a claim, and several accounts may make the same one.
+  email                 String?
   passwordHash          String?      @map("password_hash")
   displayName           String       @map("display_name")
   avatarUrl             String?      @map("avatar_url")
@@ -50,6 +52,7 @@ model User {
   feedback     Feedback[]
   trackGroups  TrackGroupMember[]
 
+  @@index([email])
   @@map("users")
 }
 

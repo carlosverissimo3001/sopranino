@@ -25,6 +25,12 @@ export interface EmailChangeResultDto {
      * @memberof EmailChangeResultDto
      */
     done: boolean;
+    /**
+     * The link is good, but other accounts are waiting on the address too and this browser is signed in to none of them. Sign in and open it again.
+     * @type {boolean}
+     * @memberof EmailChangeResultDto
+     */
+    signInFirst: boolean;
 }
 
 /**
@@ -32,6 +38,7 @@ export interface EmailChangeResultDto {
  */
 export function instanceOfEmailChangeResultDto(value: object): value is EmailChangeResultDto {
     if (!('done' in value) || value['done'] === undefined) return false;
+    if (!('signInFirst' in value) || value['signInFirst'] === undefined) return false;
     return true;
 }
 
@@ -46,6 +53,7 @@ export function EmailChangeResultDtoFromJSONTyped(json: any, ignoreDiscriminator
     return {
         
         'done': json['done'],
+        'signInFirst': json['signInFirst'],
     };
 }
 
@@ -61,6 +69,7 @@ export function EmailChangeResultDtoToJSONTyped(value?: EmailChangeResultDto | n
     return {
         
         'done': value['done'],
+        'signInFirst': value['signInFirst'],
     };
 }
 

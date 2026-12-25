@@ -6,6 +6,7 @@ import { GoogleAuthService } from './google-auth.service';
 import { GoogleIdentity, GoogleService } from './google.service';
 import { SessionService } from './session.service';
 import { AccountMergeService } from './account-merge.service';
+import { EmailClaimService } from './email-claim.service';
 import { UserRepository } from '../repositories/user.repository';
 import { UserEntity } from '../entities/user.entity';
 
@@ -64,6 +65,8 @@ const mockUserRepository = {
 
 const mockAccountMerge = { merge: jest.fn(), absorbGoogleOnly: jest.fn() };
 
+const mockEmailClaims = { releaseOthers: jest.fn() };
+
 // ── Test Suite ───────────────────────────────────────────────────────
 
 describe('GoogleAuthService', () => {
@@ -78,6 +81,7 @@ describe('GoogleAuthService', () => {
         { provide: SessionService, useValue: mockSessionService },
         { provide: UserRepository, useValue: mockUserRepository },
         { provide: AccountMergeService, useValue: mockAccountMerge },
+        { provide: EmailClaimService, useValue: mockEmailClaims },
       ],
     }).compile();
 
@@ -130,6 +134,45 @@ describe('GoogleAuthService', () => {
           googleUserId: GOOGLE_SUB,
         }),
       );
+    });
+
+    describe('when several accounts claim the address and none proved it', () => {
+      const claimant = makeUser({ email: EMAIL, passwordHash: 'hash' });
+      const proved = { ...claimant, emailVerifiedAt: new Date() };
+
+      it('links the one this browser signed up with', async () => {
+        playingAs(claimant);
+        mockUserRepository.linkGoogle.mockResolvedValue(proved);
+
+        await service.handleCallback('code', 'state', GUEST_SESSION);
+
+        expect(mockUserRepository.linkGoogle).toHaveBeenCalledWith(
+          claimant.id,
+          GOOGLE_SUB,
+        );
+        expect(mockUserRepository.createWithGoogle).not.toHaveBeenCalled();
+        expect(mockEmailClaims.releaseOthers).toHaveBeenCalledWith(
+          claimant.id,
+          EMAIL,
+        );
+      });
+
+      it('starts a fresh account in any other browser, and takes the address', async () => {
+        const fresh = makeUser({
+          id: 'fresh',
+          email: EMAIL,
+          emailVerifiedAt: new Date(),
+        });
+        mockUserRepository.createWithGoogle.mockResolvedValue(fresh);
+
+        await service.handleCallback('code', 'state');
+
+        expect(mockUserRepository.linkGoogle).not.toHaveBeenCalled();
+        expect(mockEmailClaims.releaseOthers).toHaveBeenCalledWith(
+          'fresh',
+          EMAIL,
+        );
+      });
     });
 
     it('links Google to the account holding the verified address', async () => {

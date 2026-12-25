@@ -236,13 +236,18 @@ export class AuthService {
   /**
    * Signing up turns the row the player already has into an account, so the
    * rounds they played as a guest are the rounds the account starts with.
+   *
+   * Only a proven address is taken. One somebody merely typed is signed up
+   * with again, and goes to whichever account proves it, or anybody could
+   * lock an address's owner out by registering it first. From here that looks
+   * exactly like an address nobody has used: only the inbox is told.
    */
   async signup(
     email: string,
     password: string,
     currentSessionId?: string,
   ): Promise<string> {
-    if (await this.userRepository.findByEmail(email)) {
+    if ((await this.userRepository.findByEmail(email))?.emailVerifiedAt) {
       throw new ConflictException('That email is already registered');
     }
 
@@ -290,15 +295,22 @@ export class AuthService {
     password: string,
     currentSessionId?: string,
   ): Promise<string> {
-    const user = await this.userRepository.findByEmail(email);
+    const accounts = await this.userRepository.findForSignIn(email);
 
     // One message for both halves, so this cannot be used to find out which
     // addresses have accounts.
     const failed = new UnauthorizedException('Email or password is incorrect');
-    if (!user?.passwordHash) {
-      throw failed;
+    let user: UserEntity | undefined;
+    for (const account of accounts) {
+      if (
+        account.passwordHash &&
+        (await verifyPassword(password, account.passwordHash))
+      ) {
+        user = account;
+        break;
+      }
     }
-    if (!(await verifyPassword(password, user.passwordHash))) {
+    if (!user) {
       throw failed;
     }
 
