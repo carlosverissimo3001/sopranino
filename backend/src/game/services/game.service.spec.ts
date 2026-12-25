@@ -396,6 +396,7 @@ describe('GameService', () => {
         track: { ...mockTrack, releaseYear: 2024, allArtists: ['Test Artist'] },
       });
       mockTrackGroupService.findById.mockResolvedValue(null);
+      mockGameSessionRepository.updateSessionProgress.mockResolvedValue(true);
 
       const result = await service.submitGuess(OWNER_SESSION_ID, GAME_ID, {
         skip: true,
