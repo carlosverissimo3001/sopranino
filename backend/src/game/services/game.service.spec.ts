@@ -1,3 +1,4 @@
+import { CoverHintService } from '../../track/services/cover-hint.service';
 import { TrackArtistsService } from '../../track/services/track-artists.service';
 import { Test, TestingModule } from '@nestjs/testing';
 import {
@@ -114,6 +115,10 @@ describe('GameService', () => {
       ),
   };
   const mockPrismaService = {};
+  const mockCoverHints = {
+    forRound: jest.fn().mockResolvedValue('data:blurred'),
+  };
+
   const mockPoolService = { pickTrack: jest.fn() };
   const mockDailyTrackService = { today: jest.fn(), trackForDay: jest.fn() };
   const mockUserPreferencesService = {
@@ -176,6 +181,7 @@ describe('GameService', () => {
             ),
           },
         },
+        { provide: CoverHintService, useValue: mockCoverHints },
         { provide: PoolService, useValue: mockPoolService },
         { provide: DailyTrackService, useValue: mockDailyTrackService },
         { provide: TrackGroupService, useValue: mockTrackGroupService },
@@ -1014,7 +1020,13 @@ describe('GameService', () => {
         mode: GameMode.ALL,
       });
 
-      expect(state.albumImageUrl).toBe('https://cover/pool-1.jpg');
+      expect(state.albumImageUrl).toBe('data:blurred');
+      expect(mockCoverHints.forRound).toHaveBeenCalledWith(
+        expect.objectContaining({
+          albumImageUrl: 'https://cover/pool-1.jpg',
+        }),
+        0,
+      );
       expect(state.previewUrl).toBe('https://preview/pool-1.mp3');
       expect(state.hints).toBeDefined();
     });

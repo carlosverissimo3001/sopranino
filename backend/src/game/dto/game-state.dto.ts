@@ -52,7 +52,8 @@ export class GameStateDto {
   answer?: TrackOptionDto;
 
   @ApiPropertyOptional({
-    description: 'Album art URL, exposed progressively during gameplay',
+    description:
+      'While playing, the cover blurred for the round, as a data URI. Its URL once the game is over.',
   })
   albumImageUrl?: string;
 

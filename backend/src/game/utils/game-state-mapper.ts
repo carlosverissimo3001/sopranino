@@ -8,10 +8,12 @@ import { buildHintsForRound, HintSet } from './hint-builder';
 import { TrackEntity } from '../../track/entities/track.entity';
 import { catalogueTrackUrl } from '../../utils/utils';
 
+/** `coverHint` is what a round in play may show of the cover. */
 export function mapToGameStateDto(
   game: GameSessionEntity,
   track: TrackEntity,
   set?: HintSet,
+  coverHint?: string,
 ): GameStateDto {
   const guesses = game.guesses as unknown as GuessHistoryDto[];
 
@@ -27,7 +29,10 @@ export function mapToGameStateDto(
     guesses,
     // Safe to do, we throw on the caller if the track is not found or has no preview URL
     previewUrl: track.previewUrl!,
-    albumImageUrl: track.albumImageUrl || undefined,
+    albumImageUrl:
+      game.status === GameStatus.PLAYING
+        ? coverHint
+        : track.albumImageUrl || undefined,
     answer:
       game.status !== GameStatus.PLAYING
         ? {

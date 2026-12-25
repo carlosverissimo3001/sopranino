@@ -109,7 +109,7 @@ export interface GameStateDto {
      */
     answer?: TrackOptionDto;
     /**
-     * Album art URL, exposed progressively during gameplay
+     * While playing, the cover blurred for the round, as a data URI. Its URL once the game is over.
      * @type {string}
      * @memberof GameStateDto
      */

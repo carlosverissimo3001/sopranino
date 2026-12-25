@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, type ReactNode } from 'react';
-import Image from 'next/image';
 import { motion, AnimatePresence, Variants } from 'framer-motion';
 import { useImageColor } from '@/hooks/misc/useImageColor';
 import type { useGameAudio } from '@/hooks/game/useGameAudio';
@@ -136,25 +135,11 @@ export function GameRoundView({
 
   const albumArtColor = useImageColor(isOver ? round.answerImageUrl : null);
 
-  // Pre-cache the cover through next/image so it is instant on reveal.
-  const preloadAlbumUrl = !isOver ? round.albumImageUrl : null;
-
   return (
     <div
       className="min-h-[100svh] overflow-x-clip"
       style={{ background: 'rgb(var(--bg))' }}
     >
-      {preloadAlbumUrl && (
-        <Image
-          src={preloadAlbumUrl}
-          alt=""
-          width={1}
-          height={1}
-          priority
-          className="absolute w-0 h-0 opacity-0 pointer-events-none"
-          sizes="(max-width: 768px) 144px, 176px"
-        />
-      )}
       <div
         className="fixed inset-0 -z-10 pointer-events-none"
         style={{
@@ -214,8 +199,6 @@ export function GameRoundView({
             {!isOver && cover && (
               <AlbumArtReveal
                 albumImageUrl={round.albumImageUrl}
-                currentRound={round.currentRound}
-                maxRounds={round.maxRounds}
                 isPlaying={isPlaying}
                 onPlay={playSnippet}
                 onPause={pauseSnippet}

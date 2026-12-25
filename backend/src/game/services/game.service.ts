@@ -1,4 +1,5 @@
 import { TrackArtistsService } from '../../track/services/track-artists.service';
+import { CoverHintService } from '../../track/services/cover-hint.service';
 import { PlaylistService } from '@/playlist/services/playlist.service';
 import { TrackDto } from '@/track/dto/track.dto';
 import { TrackRepository } from '@/track/repositories/track.repository';
@@ -78,6 +79,7 @@ export class GameService {
     private readonly playlistService: PlaylistService,
     private readonly trackService: TrackService,
     private readonly trackArtists: TrackArtistsService,
+    private readonly coverHints: CoverHintService,
     private readonly trackRepository: TrackRepository,
     private readonly gameSessionRepository: GameSessionRepository,
     private readonly userPreferencesService: UserPreferencesService,
@@ -218,7 +220,7 @@ export class GameService {
     });
 
     // The whole state, cover and hints included: the round needs nothing else.
-    return mapToGameStateDto(game, { ...track, previewUrl });
+    return this.toState(game, { ...track, previewUrl });
   }
 
   /**
@@ -248,7 +250,19 @@ export class GameService {
 
     this.trackService.enrichInBackground(track);
 
-    return mapToGameStateDto(game, { ...track, previewUrl });
+    return this.toState(game, { ...track, previewUrl });
+  }
+
+  private async toState(
+    game: GameSessionEntity,
+    track: TrackEntity,
+    set?: HintSet,
+  ): Promise<GameStateDto> {
+    const coverHint =
+      game.status === GameStatus.PLAYING
+        ? await this.coverHints.forRound(track, game.currentRound)
+        : undefined;
+    return mapToGameStateDto(game, track, set, coverHint);
   }
 
   /** No Spotify library to draw from, so the round comes out of the pool. */
@@ -285,7 +299,7 @@ export class GameService {
 
     this.trackService.enrichInBackground(track);
 
-    return mapToGameStateDto(
+    return this.toState(
       game,
       { ...track, previewUrl },
       await this.hintSet(trackGroupId),
@@ -476,7 +490,7 @@ export class GameService {
       throw new NotFoundException('Track not found or no preview URL');
     }
 
-    const state = mapToGameStateDto(
+    const state = await this.toState(
       game,
       { ...game.track, previewUrl },
       await this.hintSet(game.trackGroupId),
