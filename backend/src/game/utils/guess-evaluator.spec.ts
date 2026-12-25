@@ -235,6 +235,69 @@ describe('guess-evaluator', () => {
       expect(evaluateGuess(guess, actual)).toBe(GuessResult.Correct);
     });
 
+    // Deezer supplies the guess and Spotify the answer, each with its own
+    // spelling and, for these, its own ISRC.
+    it.each([
+      ["Creepin'", 'Metro Boomin', 'Creepin’', 'Metro Boomin'],
+      ['Halo', 'Beyoncé', 'Halo', 'Beyonce'],
+      [
+        'Mrs. Robinson',
+        'Simon & Garfunkel',
+        'Mrs. Robinson',
+        'Simon and Garfunkel',
+      ],
+      ['Africa', 'Toto', 'Africa [Remastered]', 'Toto'],
+    ])(
+      'scores "%s" by %s as right for "%s" by %s',
+      (trackName, artistName, name, actualArtist) => {
+        const guess = {
+          trackId: 'other',
+          isrc: 'AAAAA0000001',
+          trackName,
+          artistName,
+        } as GuessDto;
+        const actual = makeTrack({
+          name,
+          artistName: actualArtist,
+          isrc: 'BBBBB0000002',
+        });
+        expect(evaluateGuess(guess, actual)).toBe(GuessResult.Correct);
+      },
+    );
+
+    it.each([
+      ['Run', 'Run Away'],
+      ['(Intro)', '(Outro)'],
+      ['雪の華', '桜'],
+      ['+', '÷'],
+    ])(
+      'does not score "%s" as right for "%s" by the same artist',
+      (trackName, name) => {
+        const guess = {
+          trackId: 'other',
+          trackName,
+          artistName: 'Ed Sheeran',
+        } as GuessDto;
+        expect(evaluateGuess(guess, makeTrack({ name }))).toBe(
+          GuessResult.Artist,
+        );
+      },
+    );
+
+    it('folds the artist and the album when only those are right', () => {
+      const guess = {
+        trackId: 'other',
+        trackName: 'Another Song',
+        artistName: 'Beyonce',
+        albumName: 'I’m the Problem',
+      } as GuessDto;
+      const actual = makeTrack({
+        artistName: 'Beyoncé',
+        albumName: "I'm The Problem",
+      });
+      expect(evaluateGuess(guess, actual)).toBe(GuessResult.ArtistAndAlbum);
+    });
+
     it('matches name and artist regardless of case', () => {
       const guess = {
         trackId: 'other',

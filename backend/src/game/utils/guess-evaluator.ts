@@ -2,7 +2,7 @@ import { GameStatus } from '@prisma/client';
 import { GuessResult, MAX_ROUNDS, ROUND_DURATIONS } from '../consts';
 import { GuessDto } from '../dto/guess/guess.dto';
 import { GuessHistoryDto } from '../dto/guess/guess-history.dto';
-import { normalizeText, normalizeTrackNameForMatch } from '../../utils/text';
+import { foldForMatch, normalizeTrackNameForMatch } from '../../utils/text';
 import { TrackEntity } from '../../track/entities/track.entity';
 
 /** ISRCs are sometimes written with separators (GB-UM7-10-29604). */
@@ -49,11 +49,9 @@ export function evaluateGuess(
     guess.artistName != null &&
     guess.artistName !== ''
   ) {
-    const normName = normalizeTrackNameForMatch(guess.trackName).toLowerCase();
-    const normArtist = normalizeText(guess.artistName).toLowerCase();
     if (
-      normName === normalizeTrackNameForMatch(actual.name).toLowerCase() &&
-      normArtist === normalizeText(actual.artistName).toLowerCase()
+      titleKey(guess.trackName) === titleKey(actual.name) &&
+      foldForMatch(guess.artistName) === foldForMatch(actual.artistName)
     ) {
       return GuessResult.Correct;
     }
@@ -62,13 +60,11 @@ export function evaluateGuess(
   const isArtistCorrect = artists
     ? shareAnArtist(artists.guess, artists.actual)
     : guess.artistName != null &&
-      normalizeText(guess.artistName).toLowerCase() ===
-        normalizeText(actual.artistName).toLowerCase();
+      foldForMatch(guess.artistName) === foldForMatch(actual.artistName);
   const isAlbumCorrect =
     guess.albumName != null &&
     actual.albumName != null &&
-    normalizeText(guess.albumName).toLowerCase() ===
-      normalizeText(actual.albumName).toLowerCase();
+    foldForMatch(guess.albumName) === foldForMatch(actual.albumName);
 
   let result = GuessResult.Wrong;
   if (isArtistCorrect && isAlbumCorrect) {
@@ -82,11 +78,12 @@ export function evaluateGuess(
   return result;
 }
 
-const artistKey = (name: string) => normalizeText(name).toLowerCase();
+const titleKey = (name: string) =>
+  foldForMatch(normalizeTrackNameForMatch(name));
 
 function shareAnArtist(guess: string[], actual: string[]): boolean {
-  const credited = new Set(actual.map(artistKey));
-  return guess.some((name) => credited.has(artistKey(name)));
+  const credited = new Set(actual.map(foldForMatch));
+  return guess.some((name) => credited.has(foldForMatch(name)));
 }
 
 /**
