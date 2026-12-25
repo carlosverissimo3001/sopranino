@@ -33,6 +33,7 @@ export class AccountMergeService {
     }
 
     await this.mergeStats(sourceUserId, survivorUserId);
+    await this.releaseSharedRounds(sourceUserId, survivorUserId);
     await this.mergeRoomPlayers(sourceUserId, survivorUserId);
     await this.releaseSharedDailies(sourceUserId, survivorUserId);
 
@@ -281,6 +282,53 @@ export class AccountMergeService {
       await this.prismaService.roomPlayer.update({
         where: { id: row.id },
         data: { userId: survivorUserId },
+      });
+    }
+  }
+
+  /**
+   * One session per player per round: @@unique([userId, multiplayerRoomId,
+   * trackId]). Where both played in the same room, one of them keeps it whole:
+   * the one whose seat mergeRoomPlayers keeps, so the rounds a room lists add
+   * up to the score beside them. The other's games stay in the history without
+   * a room, and are closed if they were open, as nothing could finish them.
+   */
+  private async releaseSharedRounds(
+    sourceUserId: string,
+    survivorUserId: string,
+  ): Promise<void> {
+    const shared = await this.prismaService.multiplayerRoom.findMany({
+      where: {
+        AND: [
+          { gameSessions: { some: { userId: sourceUserId } } },
+          { gameSessions: { some: { userId: survivorUserId } } },
+        ],
+      },
+      select: {
+        id: true,
+        players: {
+          where: { userId: { in: [sourceUserId, survivorUserId] } },
+          select: { userId: true },
+        },
+      },
+    });
+
+    for (const room of shared) {
+      const seated = room.players.map((player) => player.userId);
+      const onlySourceIsSeated =
+        seated.includes(sourceUserId) && !seated.includes(survivorUserId);
+      const released = {
+        userId: onlySourceIsSeated ? survivorUserId : sourceUserId,
+        multiplayerRoomId: room.id,
+      };
+
+      await this.prismaService.gameSession.updateMany({
+        where: { ...released, status: GameStatus.PLAYING },
+        data: { status: GameStatus.ABANDONED },
+      });
+      await this.prismaService.gameSession.updateMany({
+        where: released,
+        data: { multiplayerRoomId: null },
       });
     }
   }
