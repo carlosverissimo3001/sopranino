@@ -8,9 +8,11 @@ import { StandingsItem } from './StandingsItem';
 
 interface StandingsListProps {
   standings: ScoreboardPlayerTotalDto[];
-  ranks: number[];
+  ranks: (number | null)[];
   currentUserId?: string;
 }
+
+const PODIUM_PLACES = 3;
 
 /** Podium plus a few. Past this a leaderboard is a phone book. */
 const VISIBLE_RANKS = 6;
@@ -22,24 +24,32 @@ export function StandingsList({
 }: StandingsListProps) {
   const [showAll, setShowAll] = useState(false);
 
-  const podium = standings.slice(0, 3);
-  const rest = standings.slice(3);
-  const shown = showAll ? rest : rest.slice(0, VISIBLE_RANKS - 3);
+  // Only those with a place stand on it, which leaves out whoever left early
+  // and, when nobody scored, everyone.
+  const podiumRanks = ranks
+    .slice(0, PODIUM_PLACES)
+    .filter((rank) => rank !== null);
+  const podium = standings.slice(0, podiumRanks.length);
+  const rest = standings.slice(podium.length);
+  const visibleRows = VISIBLE_RANKS - podium.length;
+  const shown = showAll ? rest : rest.slice(0, visibleRows);
 
   // Finishing 14th is exactly when you most want to see your own line, so it
   // is pinned rather than cut with everyone else.
   const selfIndex = standings.findIndex((p) => p.userId === currentUserId);
   const selfIsHidden =
     selfIndex >= 0 && selfIndex >= podium.length + shown.length;
-  const isTruncatable = rest.length > VISIBLE_RANKS - 3;
+  const isTruncatable = rest.length > visibleRows;
 
   return (
     <div className="mx-auto mb-8 w-full max-w-lg">
-      <Podium
-        players={podium}
-        ranks={ranks.slice(0, 3)}
-        currentUserId={currentUserId}
-      />
+      {podium.length > 0 && (
+        <Podium
+          players={podium}
+          ranks={podiumRanks}
+          currentUserId={currentUserId}
+        />
+      )}
 
       {rest.length > 0 && (
         <div role="list" className="space-y-1.5">
@@ -47,7 +57,7 @@ export function StandingsList({
             <StandingsItem
               key={player.userId}
               player={player}
-              rank={ranks[index + 3]}
+              rank={ranks[index + podium.length]}
               isCurrentUser={player.userId === currentUserId}
             />
           ))}

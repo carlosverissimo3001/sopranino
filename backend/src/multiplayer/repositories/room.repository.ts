@@ -152,6 +152,17 @@ export class RoomRepository {
     });
   }
 
+  async setLeftEarly(
+    roomId: string,
+    userIds: string[],
+    leftEarly: boolean,
+  ): Promise<void> {
+    await this.prisma.roomPlayer.updateMany({
+      where: { roomId, userId: { in: userIds } },
+      data: { leftEarly },
+    });
+  }
+
   async updateStatus(
     roomId: string,
     status: RoomStatus,

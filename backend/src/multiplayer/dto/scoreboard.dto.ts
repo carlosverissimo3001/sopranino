@@ -50,6 +50,12 @@ export class ScoreboardPlayerTotalDto {
 
   @ApiProperty({ description: 'Total score across all rounds' })
   totalScore: number;
+
+  @ApiProperty({
+    description:
+      'They walked away with rounds left and the game ended without them. Ranked after everyone who stayed.',
+  })
+  leftEarly: boolean;
 }
 
 export class ScoreboardDto {

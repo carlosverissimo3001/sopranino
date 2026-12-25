@@ -43,6 +43,12 @@ export interface ScoreboardPlayerTotalDto {
      * @memberof ScoreboardPlayerTotalDto
      */
     totalScore: number;
+    /**
+     * They walked away with rounds left and the game ended without them. Ranked after everyone who stayed.
+     * @type {boolean}
+     * @memberof ScoreboardPlayerTotalDto
+     */
+    leftEarly: boolean;
 }
 
 /**
@@ -52,6 +58,7 @@ export function instanceOfScoreboardPlayerTotalDto(value: object): value is Scor
     if (!('userId' in value) || value['userId'] === undefined) return false;
     if (!('displayName' in value) || value['displayName'] === undefined) return false;
     if (!('totalScore' in value) || value['totalScore'] === undefined) return false;
+    if (!('leftEarly' in value) || value['leftEarly'] === undefined) return false;
     return true;
 }
 
@@ -69,6 +76,7 @@ export function ScoreboardPlayerTotalDtoFromJSONTyped(json: any, ignoreDiscrimin
         'displayName': json['displayName'],
         'avatarUrl': json['avatarUrl'] == null ? undefined : json['avatarUrl'],
         'totalScore': json['totalScore'],
+        'leftEarly': json['leftEarly'],
     };
 }
 
@@ -87,6 +95,7 @@ export function ScoreboardPlayerTotalDtoToJSONTyped(value?: ScoreboardPlayerTota
         'displayName': value['displayName'],
         'avatarUrl': value['avatarUrl'],
         'totalScore': value['totalScore'],
+        'leftEarly': value['leftEarly'],
     };
 }
 

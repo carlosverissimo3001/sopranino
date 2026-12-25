@@ -5341,12 +5341,17 @@
           "totalScore": {
             "type": "number",
             "description": "Total score across all rounds"
+          },
+          "leftEarly": {
+            "type": "boolean",
+            "description": "They walked away with rounds left and the game ended without them. Ranked after everyone who stayed."
           }
         },
         "required": [
           "userId",
           "displayName",
-          "totalScore"
+          "totalScore",
+          "leftEarly"
         ]
       },
       "ScoreboardDto": {

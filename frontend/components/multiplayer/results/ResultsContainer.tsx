@@ -40,6 +40,7 @@ export function ResultsContainer({ roomId }: ResultsContainerProps) {
 
   const {
     connected,
+    onlineUserIds,
     hostDisconnected,
     messages,
     chatRefused,
@@ -99,27 +100,22 @@ export function ResultsContainer({ roomId }: ResultsContainerProps) {
     return room.players.find((player) => player.userId === me.userId)?.userId;
   }, [me, room]);
 
-  const sortedStandings = useMemo(
-    () =>
-      [...(scoreboard?.standings ?? [])].sort(
-        (left, right) => right.totalScore - left.totalScore,
-      ),
+  const standings = useMemo(
+    () => scoreboard?.standings ?? [],
     [scoreboard?.standings],
   );
 
-  const ranks = useMemo(() => assignRanks(sortedStandings), [sortedStandings]);
+  const ranks = useMemo(() => assignRanks(standings), [standings]);
 
-  const { outcome, tiedPlayerNames } = useMemo(
-    () => deriveOutcome(sortedStandings, currentUserId),
-    [sortedStandings, currentUserId],
+  const { outcome, winners } = useMemo(
+    () => deriveOutcome(standings, currentUserId),
+    [standings, currentUserId],
   );
 
-  const winner = sortedStandings[0];
   const personalScore = useMemo(
     () =>
-      sortedStandings.find((player) => player.userId === currentUserId)
-        ?.totalScore,
-    [sortedStandings, currentUserId],
+      standings.find((player) => player.userId === currentUserId)?.totalScore,
+    [standings, currentUserId],
   );
 
   if (isLoading) {
@@ -175,6 +171,8 @@ export function ResultsContainer({ roomId }: ResultsContainerProps) {
           players={room?.players ?? []}
           totalRounds={room?.roundCount ?? 0}
           playerProgress={playerProgress}
+          onlineUserIds={onlineUserIds}
+          currentUserId={currentUserId}
           hostDisconnected={hostDisconnected}
           finishDeadline={room?.finishDeadline}
           roomId={roomId}
@@ -189,7 +187,7 @@ export function ResultsContainer({ roomId }: ResultsContainerProps) {
     );
   }
 
-  if (!winner) {
+  if (standings.length === 0) {
     return null;
   }
 
@@ -221,8 +219,10 @@ export function ResultsContainer({ roomId }: ResultsContainerProps) {
           <div className="mx-auto w-full max-w-xl">
             <ResultsHeader
               outcome={outcome}
-              winner={winner}
-              tiedPlayerNames={tiedPlayerNames}
+              winners={winners}
+              onlyLeaversScored={standings.some(
+                (player) => player.leftEarly && player.totalScore > 0,
+              )}
               personalScore={personalScore}
             />
             {room?.endedByHost && (
@@ -236,7 +236,7 @@ export function ResultsContainer({ roomId }: ResultsContainerProps) {
               left a tall standings column scrolling past an empty one, because
               a room has twenty players and only ever a handful of rounds. */}
           <StandingsList
-            standings={sortedStandings}
+            standings={standings}
             ranks={ranks}
             currentUserId={currentUserId}
           />

@@ -10,6 +10,7 @@ Name | Type
 `displayName` | string
 `avatarUrl` | string
 `totalScore` | number
+`leftEarly` | boolean
 
 ## Example
 
@@ -22,6 +23,7 @@ const example = {
   "displayName": null,
   "avatarUrl": null,
   "totalScore": null,
+  "leftEarly": null,
 } satisfies ScoreboardPlayerTotalDto
 
 console.log(example)

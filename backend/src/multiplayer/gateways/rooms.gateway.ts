@@ -288,6 +288,16 @@ export class RoomsGateway
       return;
     }
 
+    // The game ended while they were gone, but they are back within the grace:
+    // it was a refresh, and the results must not say they left.
+    if (
+      player.leftEarly &&
+      (await this.presence.isPlayerGracePending(payload.roomId, userId))
+    ) {
+      await this.roomRepository.setLeftEarly(payload.roomId, [userId], false);
+      this.standingsChanged(payload.roomId);
+    }
+
     await client.join(payload.roomId);
 
     if (!client.data.roomIds) {
