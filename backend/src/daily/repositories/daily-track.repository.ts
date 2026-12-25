@@ -13,7 +13,21 @@ export class DailyTrackRepository {
     return row?.trackId ?? null;
   }
 
-  /** What a new pick has to avoid, so a song does not come round twice quickly. */
+  /** Which of these dates have no song yet, in the order they were given. */
+  async withoutTrack(dates: Date[]): Promise<Date[]> {
+    const rows = await this.prisma.dailyTrack.findMany({
+      where: { date: { in: dates } },
+      select: { date: true },
+    });
+    const filled = new Set(rows.map((row) => row.date.getTime()));
+    return dates.filter((date) => !filled.has(date.getTime()));
+  }
+
+  /**
+   * What a new pick has to avoid, so a song does not come round twice quickly.
+   * It has no upper end on purpose: songs already picked for later dates count
+   * too.
+   */
   async trackIdsSince(day: Date): Promise<string[]> {
     const rows = await this.prisma.dailyTrack.findMany({
       where: { date: { gte: day } },

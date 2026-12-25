@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { outsideTransaction } from '@transaction/transaction.store';
 import {
   PreviewLookupService,
+  PreviewQuery,
   parseRef,
   serializeRef,
 } from './preview-lookup.service';
@@ -12,6 +13,10 @@ import { UpsertTrackDto } from '../dto/upsert-track.dto';
 import { LastfmService } from './lastfm.service';
 import { hasFreshLastfm } from '../utils/lastfm-freshness';
 import { AppLoggerService } from '../../logger/logger.service';
+
+function previewQuery(track: TrackEntity): PreviewQuery {
+  return { title: track.name, artist: track.artistName, isrc: track.isrc };
+}
 
 @Injectable()
 export class TrackService {
@@ -73,21 +78,18 @@ export class TrackService {
    * running the whole cascade again.
    */
   async resolvePreview(track: TrackEntity): Promise<string | null> {
-    const existing = await this.playableUrl(track);
+    const existing = await this.liveUrl(track);
     if (existing) {
       return existing;
     }
 
-    const ref = await this.previewLookup.getPreviewRef(track.id, {
-      title: track.name,
-      artist: track.artistName,
-      isrc: track.isrc,
-    });
+    const query = previewQuery(track);
+    const ref = await this.previewLookup.getPreviewRef(track.id, query);
     if (!ref) {
       return null;
     }
 
-    const url = await this.previewLookup.mint(ref);
+    const url = await this.previewLookup.playableLink(track.id, ref, query);
     await this.trackRepository.upsertTrack(track.id, {
       name: track.name,
       artistName: track.artistName,
@@ -145,16 +147,25 @@ export class TrackService {
   }
 
   /**
-   * The stored URL may have expired, so anything with a ref is re-minted.
+   * Audio for a round that already exists. It still has to open when nothing
+   * plays, to show a result if nothing else, so the stored link is the last
+   * resort even though it has most likely expired.
    */
   async playableUrl(track: TrackEntity): Promise<string | null> {
-    if (track.previewRef) {
-      const ref = parseRef(track.previewRef);
-      if (ref) {
-        return (await this.previewLookup.mint(ref)) ?? track.previewUrl ?? null;
-      }
+    const live = await this.liveUrl(track);
+    if (!live && track.previewUrl) {
+      this.logger.error(
+        `No live audio for ${track.id}, handing out its stored link`,
+      );
     }
+    return live ?? track.previewUrl ?? null;
+  }
 
-    return track.previewUrl ?? null;
+  /** The stored URL may have expired, so anything with a ref is re-minted. */
+  private async liveUrl(track: TrackEntity): Promise<string | null> {
+    const ref = track.previewRef ? parseRef(track.previewRef) : null;
+    return ref
+      ? this.previewLookup.playableLink(track.id, ref, previewQuery(track))
+      : (track.previewUrl ?? null);
   }
 }

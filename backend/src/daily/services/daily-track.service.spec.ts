@@ -6,9 +6,15 @@ import { DailyTrackRepository } from '../repositories/daily-track.repository';
 import { PoolService } from '../../pool/services/pool.service';
 import { TrackService } from '../../track/services/track.service';
 import { TrackRepository } from '../../track/repositories/track.repository';
+import { RedisService } from '@redis/redis.service';
 import { AppLoggerService } from '../../logger/logger.service';
 import { TrackEntity } from '../../track/entities/track.entity';
-import { DAILY_TRACK_EXCLUSION_DAYS } from '../consts';
+import {
+  DAILY_TRACK_EXCLUSION_DAYS,
+  DAILY_TRACK_LOCK_POLL_MS,
+  DAILY_TRACK_LOCK_WAIT_MS,
+  DAILY_TRACK_PICK_ATTEMPTS,
+} from '../consts';
 
 const track = (id: string) => ({ id, name: id }) as TrackEntity;
 
@@ -19,13 +25,19 @@ describe('DailyTrackService', () => {
     findTrackIdForDay: jest.fn(),
     trackIdsSince: jest.fn(),
     claimDay: jest.fn(),
+    withoutTrack: jest.fn(),
   };
+  const release = jest.fn();
+  const redis = { tryLock: jest.fn() };
+  const logger = { log: jest.fn(), warn: jest.fn(), error: jest.fn() };
   const poolService = { pickTrack: jest.fn() };
   const trackService = { resolvePreview: jest.fn() };
   const trackRepository = { findById: jest.fn() };
 
   beforeEach(async () => {
-    jest.clearAllMocks();
+    jest.resetAllMocks();
+    release.mockResolvedValue(undefined);
+    redis.tryLock.mockResolvedValue(release);
     repository.trackIdsSince.mockResolvedValue([]);
     trackRepository.findById.mockImplementation((id: string) =>
       Promise.resolve(track(id)),
@@ -38,7 +50,8 @@ describe('DailyTrackService', () => {
         { provide: PoolService, useValue: poolService },
         { provide: TrackService, useValue: trackService },
         { provide: TrackRepository, useValue: trackRepository },
-        { provide: AppLoggerService, useValue: new AppLoggerService() },
+        { provide: RedisService, useValue: redis },
+        { provide: AppLoggerService, useValue: { child: () => logger } },
       ],
     }).compile();
 
@@ -61,6 +74,7 @@ describe('DailyTrackService', () => {
     it('fills a day the job never got to, rather than failing', async () => {
       repository.findTrackIdForDay
         .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(null)
         .mockResolvedValue('dz:2');
       poolService.pickTrack.mockResolvedValue(track('dz:2'));
       trackService.resolvePreview.mockResolvedValue('https://audio');
@@ -76,6 +90,7 @@ describe('DailyTrackService', () => {
       // the loser has to play the winner's song, not its own.
       repository.findTrackIdForDay
         .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(null)
         .mockResolvedValue('dz:winner');
       poolService.pickTrack.mockResolvedValue(track('dz:loser'));
       trackService.resolvePreview.mockResolvedValue('https://audio');
@@ -87,6 +102,7 @@ describe('DailyTrackService', () => {
 
     it('will not commit a track whose audio does not resolve', async () => {
       repository.findTrackIdForDay
+        .mockResolvedValueOnce(null)
         .mockResolvedValueOnce(null)
         .mockResolvedValue('dz:playable');
       poolService.pickTrack
@@ -117,8 +133,9 @@ describe('DailyTrackService', () => {
       expect(repository.claimDay).not.toHaveBeenCalled();
     });
 
-    it('keeps a song out of the recent fortnight', async () => {
+    it('keeps a song out for a month', async () => {
       repository.findTrackIdForDay
+        .mockResolvedValueOnce(null)
         .mockResolvedValueOnce(null)
         .mockResolvedValue('dz:fresh');
       repository.trackIdsSince.mockResolvedValue(['dz:heard', 'dz:also']);
@@ -144,6 +161,7 @@ describe('DailyTrackService', () => {
     ])('draws a %s roll from %s', async (roll, tier) => {
       repository.findTrackIdForDay
         .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(null)
         .mockResolvedValue('dz:fresh');
       repository.trackIdsSince.mockResolvedValue([]);
       poolService.pickTrack.mockResolvedValue(track('dz:fresh'));
@@ -159,33 +177,115 @@ describe('DailyTrackService', () => {
     });
   });
 
-  describe('fillTomorrow', () => {
-    it('does nothing when tomorrow is already decided', async () => {
-      repository.findTrackIdForDay.mockResolvedValue('dz:1');
+  describe('a date being filled by somebody else', () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
 
-      await service.fillTomorrow();
+    it('waits for the song they pick rather than picking another', async () => {
+      redis.tryLock.mockResolvedValue(null);
+      repository.findTrackIdForDay
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(null)
+        .mockResolvedValue('dz:theirs');
 
+      const result = service.trackForDay(day);
+      await jest.advanceTimersByTimeAsync(DAILY_TRACK_LOCK_POLL_MS);
+
+      expect((await result).id).toBe('dz:theirs');
       expect(poolService.pickTrack).not.toHaveBeenCalled();
-      expect(repository.claimDay).not.toHaveBeenCalled();
     });
 
-    it('fills the day after today, not today', async () => {
+    it('goes ahead without the lock when they never finish', async () => {
+      redis.tryLock.mockResolvedValue(null);
+      repository.findTrackIdForDay.mockResolvedValue(null);
+      poolService.pickTrack.mockResolvedValue(track('dz:mine'));
+      trackService.resolvePreview.mockResolvedValue('https://audio');
+
+      const result = service.trackForDay(day);
+      await jest.advanceTimersByTimeAsync(DAILY_TRACK_LOCK_WAIT_MS * 2);
+
+      expect((await result).id).toBe('dz:mine');
+      expect(repository.claimDay).toHaveBeenCalledWith(day, 'dz:mine');
+    });
+  });
+
+  it('fills once for a crowd that arrives together, and lets the lock go', async () => {
+    repository.findTrackIdForDay.mockResolvedValue(null);
+    poolService.pickTrack.mockResolvedValue(track('dz:1'));
+    trackService.resolvePreview.mockResolvedValue('https://audio');
+
+    await Promise.all(
+      Array.from({ length: 25 }, () => service.trackForDay(day)),
+    );
+
+    expect(poolService.pickTrack).toHaveBeenCalledTimes(1);
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets the lock go when the fill fails', async () => {
+    repository.findTrackIdForDay.mockResolvedValue(null);
+    poolService.pickTrack.mockRejectedValue(new Error('empty pool'));
+
+    await expect(service.trackForDay(day)).rejects.toThrow('empty pool');
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts the player even if letting the lock go fails', async () => {
+    repository.findTrackIdForDay
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValue('dz:1');
+    poolService.pickTrack.mockResolvedValue(track('dz:1'));
+    trackService.resolvePreview.mockResolvedValue('https://audio');
+    release.mockRejectedValue(new Error('redis is gone'));
+
+    await expect(service.trackForDay(day)).resolves.toEqual(track('dz:1'));
+  });
+
+  describe('fillAhead', () => {
+    const now = new Date('2026-12-22T09:00:00Z');
+    const claimed = () =>
+      repository.claimDay.mock.calls.map(([date]: [Date]) =>
+        date.toISOString().slice(0, 10),
+      );
+
+    beforeEach(() => {
+      jest.useFakeTimers({ now });
       repository.findTrackIdForDay.mockResolvedValue(null);
       poolService.pickTrack.mockResolvedValue(track('dz:1'));
       trackService.resolvePreview.mockResolvedValue('https://audio');
+    });
+    afterEach(() => jest.useRealTimers());
 
-      await service.fillTomorrow();
+    it('fills only the dates that have no song', async () => {
+      const gaps = [
+        new Date('2026-12-24T00:00:00Z'),
+        new Date('2026-12-29T00:00:00Z'),
+      ];
+      repository.withoutTrack.mockResolvedValueOnce(gaps).mockResolvedValue([]);
 
-      const [filled] = repository.claimDay.mock.calls[0] as [Date, string];
-      const midnightToday = new Date(
-        Date.UTC(
-          new Date().getUTCFullYear(),
-          new Date().getUTCMonth(),
-          new Date().getUTCDate(),
-        ),
+      await service.fillAhead();
+
+      const [asked] = repository.withoutTrack.mock.calls[0] as [Date[]];
+      expect(asked).toHaveLength(9);
+      expect(claimed()).toEqual(['2026-12-24', '2026-12-29']);
+      expect(logger.error).not.toHaveBeenCalled();
+    });
+
+    it('stops at a date it cannot fill, and says once what is missing by tomorrow', async () => {
+      repository.withoutTrack.mockImplementation((dates: Date[]) =>
+        Promise.resolve(dates),
       );
-      expect(filled.getTime() - midnightToday.getTime()).toBe(
-        24 * 60 * 60 * 1000,
+      trackService.resolvePreview.mockResolvedValue(null);
+
+      await service.fillAhead();
+
+      expect(poolService.pickTrack).toHaveBeenCalledTimes(
+        DAILY_TRACK_PICK_ATTEMPTS,
+      );
+      expect(logger.error).toHaveBeenCalledTimes(1);
+      expect(logger.error).toHaveBeenCalledWith(
+        'DAILY TRACK MISSING for 2026-12-21, 2026-12-22, 2026-12-23',
       );
     });
   });

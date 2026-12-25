@@ -7,6 +7,7 @@ import {
   PREVIEW_CACHE_TTL_SECONDS,
   PREVIEW_NOT_FOUND,
   PREVIEW_NOT_FOUND_TTL_SECONDS,
+  PREVIEW_STAND_IN_TTL_SECONDS,
 } from '../consts';
 
 const QUERY = { title: 'Umbrella', artist: 'Rihanna' };
@@ -269,6 +270,90 @@ describe('PreviewLookupService', () => {
 
       expect(new Set(links)).toEqual(new Set([DEEZER_URL]));
       expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('when Deezer gives no link for its own song', () => {
+    const ref = { source: 'isrc' as const, value: String(DEEZER_ID) };
+    const down = () => ({ ok: false, status: 503 });
+    const umbrella = {
+      trackName: 'Umbrella (feat. JAY-Z)',
+      artistName: 'Rihanna',
+      previewUrl: ITUNES_URL,
+    };
+
+    it('plays the iTunes clip of the same song, and keeps it for the date', async () => {
+      fetchMock
+        .mockResolvedValueOnce(down())
+        .mockResolvedValueOnce(
+          itunesResponse([
+            { ...umbrella, artistName: 'The Baseballs', previewUrl: 'wrong' },
+            umbrella,
+          ]),
+        );
+
+      await expect(service.playableLink('t1', ref, QUERY)).resolves.toBe(
+        ITUNES_URL,
+      );
+      expect(redis.set).toHaveBeenCalledWith(
+        'preview-stand-in:t1',
+        ITUNES_URL,
+        PREVIEW_STAND_IN_TTL_SECONDS,
+      );
+    });
+
+    it('stays on that clip once Deezer is back', async () => {
+      redis.get.mockImplementation((key: string) =>
+        Promise.resolve(key === 'preview-stand-in:t1' ? ITUNES_URL : null),
+      );
+
+      await expect(service.playableLink('t1', ref, QUERY)).resolves.toBe(
+        ITUNES_URL,
+      );
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('still asks Deezer first for a song iTunes does not have', async () => {
+      redis.get.mockImplementation((key: string) =>
+        Promise.resolve(
+          key === 'preview-stand-in:t1' ? PREVIEW_NOT_FOUND : null,
+        ),
+      );
+      fetchMock
+        .mockResolvedValueOnce(deezerMint())
+        .mockResolvedValueOnce(down());
+
+      await expect(service.playableLink('t1', ref, QUERY)).resolves.toBe(
+        DEEZER_URL,
+      );
+      await expect(service.playableLink('t1', ref, QUERY)).resolves.toBeNull();
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('remembers nothing when iTunes could not be asked either', async () => {
+      fetchMock.mockResolvedValue(down());
+
+      await expect(service.playableLink('t1', ref, QUERY)).resolves.toBeNull();
+      expect(redis.set).not.toHaveBeenCalled();
+    });
+
+    it('asks iTunes once for a crowd', async () => {
+      fetchMock.mockImplementation((url: string) =>
+        Promise.resolve(
+          url.includes('itunes') ? itunesResponse([umbrella]) : down(),
+        ),
+      );
+
+      await Promise.all(
+        Array.from({ length: 20 }, () =>
+          service.playableLink('t1', ref, QUERY),
+        ),
+      );
+
+      const asked = fetchMock.mock.calls.filter(([url]: [string]) =>
+        url.includes('itunes'),
+      );
+      expect(asked).toHaveLength(1);
     });
   });
 });

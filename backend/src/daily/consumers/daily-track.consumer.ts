@@ -6,7 +6,7 @@ import {
   FILL_DAILY_TRACK_JOB,
   JobNames,
 } from '../../consts';
-import { DAILY_TRACK_FILL_CRON, DAILY_TRACK_FILL_TZ } from '../consts';
+import { DAILY_TRACK_FILL_CRON } from '../consts';
 import { DailyTrackService } from '../services/daily-track.service';
 import { AppLoggerService } from '../../logger/logger.service';
 
@@ -24,24 +24,31 @@ export class DailyTrackConsumer extends WorkerHost implements OnModuleInit {
   }
 
   async onModuleInit() {
+    await this.dropOldSchedules();
     await this.queue.add(
       FILL_DAILY_TRACK_JOB,
       {},
       {
-        repeat: { pattern: DAILY_TRACK_FILL_CRON, tz: DAILY_TRACK_FILL_TZ },
+        repeat: { pattern: DAILY_TRACK_FILL_CRON },
         jobId: FILL_DAILY_TRACK_JOB,
       },
     );
 
-    // A first deploy, or a night the job missed: today has to exist before
+    // A first deploy, or hours the job missed: today has to exist before
     // anyone asks for it, and the answer is the same whichever instance wins.
-    if (!(await this.dailyTrackService.hasToday())) {
-      this.logger.log('No daily track for today; filling now');
-      void this.dailyTrackService
-        .today()
-        .catch((error: Error) =>
-          this.logger.error(`Daily fill failed: ${error.message}`),
-        );
+    void this.dailyTrackService
+      .fillAhead()
+      .catch((error: Error) =>
+        this.logger.error(`Daily fill failed: ${error.message}`),
+      );
+  }
+
+  /** A repeat lives in Redis under its own times, so new ones do not replace it. */
+  private async dropOldSchedules(): Promise<void> {
+    for (const schedule of await this.queue.getJobSchedulers()) {
+      if (schedule.pattern !== DAILY_TRACK_FILL_CRON) {
+        await this.queue.removeJobScheduler(schedule.key);
+      }
     }
   }
 
@@ -50,7 +57,7 @@ export class DailyTrackConsumer extends WorkerHost implements OnModuleInit {
 
     switch (jobName) {
       case FILL_DAILY_TRACK_JOB:
-        await this.dailyTrackService.fillTomorrow();
+        await this.dailyTrackService.fillAhead();
         break;
 
       default:
