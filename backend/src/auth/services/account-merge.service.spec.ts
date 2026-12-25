@@ -153,15 +153,19 @@ describe('AccountMergeService', () => {
   });
 
   it.each([
-    ['adds the two balances', 2, 1, 3],
-    ['stops at the maximum', 4, 3, 5],
-  ])('carries over the freezes: %s', async (_, source, survivor, expected) => {
+    ['adds the two balances', 2, 1, ['q1', 'q2'], 3],
+    ['stops at the maximum', 4, 3, ['q1', 'q2', 'q3', 'q4'], 5],
+    ['none for questions the account has had', 3, 0, ['had-1', 'had-2'], 0],
+    ['one for each that is new to it', 3, 0, ['had-1', 'had-2', 'q3'], 1],
+  ])('carries over the freezes: %s', async (...args) => {
+    const [, source, survivor, answered, expected] = args;
     mockPrismaService.stats.findMany.mockResolvedValue([]);
     mockPrismaService.user.findUniqueOrThrow.mockImplementation(
       ({ where }: { where: { id: string } }) =>
         Promise.resolve({
           id: where.id,
-          answeredQuestionIds: [],
+          answeredQuestionIds:
+            where.id === SOURCE ? answered : ['had-1', 'had-2'],
           streakFreezes: where.id === SOURCE ? source : survivor,
         }),
     );
@@ -419,7 +423,13 @@ describe('AccountMergeService', () => {
 
     it('brings freezes and their history along, but no privilege', async () => {
       withRows(
-        { ...googleOnly, streakFreezes: 4, isTrusted: true, isAdmin: true },
+        {
+          ...googleOnly,
+          streakFreezes: 4,
+          answeredQuestionIds: ['q1', 'q2', 'q3', 'q4'],
+          isTrusted: true,
+          isAdmin: true,
+        },
         {
           spotifyUserId: 'spotify-1',
           streakFreezes: 2,

@@ -56,15 +56,19 @@ export class AccountMergeService {
       data: { userId: survivorUserId },
     });
 
-    // Freezes are earned by playing, by anyone, so they come along. isTrusted
-    // and isAdmin are granted, and stay behind with the source row.
+    // Freezes are earned by playing, by anyone, so they come along, but at most
+    // one for each question the survivor has not had. A question earns one
+    // freeze, and without the limit a fresh guest could answer the same ones
+    // again and refill the account by signing in. isTrusted and isAdmin are
+    // granted, and stay behind with the source row.
+    const newQuestions = source.answeredQuestionIds.filter(
+      (id) => !survivor.answeredQuestionIds.includes(id),
+    );
+    const carried = Math.min(source.streakFreezes, newQuestions.length);
     await this.prismaService.user.update({
       where: { id: survivorUserId },
       data: {
-        streakFreezes: Math.min(
-          survivor.streakFreezes + source.streakFreezes,
-          MAX_FREEZES,
-        ),
+        streakFreezes: Math.min(survivor.streakFreezes + carried, MAX_FREEZES),
         answeredQuestionIds: Array.from(
           new Set([
             ...survivor.answeredQuestionIds,
