@@ -45,6 +45,7 @@ import { GuessResultDto } from '../dto/guess/guess-result.dto';
 import { GuessDto } from '../dto/guess/guess.dto';
 import { GameStatsDto } from '../dto/stats/game-stats.dto';
 import { GetStatsDto } from '../dto/stats/get-stats.dto';
+import { GameSessionEntity } from '../entities/game-session.entity';
 import { GameSessionRepository } from '../repositories/game-session.repository';
 import { assertRoundIsCurrent } from '../utils/guess-round';
 import { mapToGameStateDto } from '../utils/game-state-mapper';
@@ -731,6 +732,7 @@ export class GameService {
       gameNumber: gameNum,
       isWin,
       guesses,
+      streak: await this.streakCarriedBy(game),
       appUrl,
     });
 
@@ -745,6 +747,18 @@ export class GameService {
       shareText,
       gameNumber: gameNum,
     };
+  }
+
+  /** The streak, if this is the daily that last extended it: an older one shared later did not. */
+  private async streakCarriedBy(
+    game: GameSessionEntity,
+  ): Promise<number | undefined> {
+    if (game.status !== GameStatus.WON || !game.dailyDate) return undefined;
+
+    const stats = await this.gameStatsService.getDailyStats(game.userId);
+    return stats.lastSongWon?.getTime() === game.dailyDate.getTime()
+      ? stats.currentStreak
+      : undefined;
   }
 
   /**

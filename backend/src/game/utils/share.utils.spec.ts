@@ -26,7 +26,7 @@ describe('guessToEmoji', () => {
   });
 
   it('distinguishes a skip from a wrong answer', () => {
-    expect(guessToEmoji(GuessResult.Skip)).toBe('⬜');
+    expect(guessToEmoji(GuessResult.Skip)).toBe('⬛');
     expect(guessToEmoji(GuessResult.Correct)).toBe('🟩');
   });
 });
@@ -34,8 +34,20 @@ describe('guessToEmoji', () => {
 describe('buildShareText', () => {
   it('is three lines with no blanks, so a chat preview shows all of it', () => {
     expect(build()).toBe(
-      'sopranino #142 · 3/6\n🔇🔇🟩\nunpause.vercel.app/daily',
+      'sopranino #142 · 3/6 · heard it at 2s\n🔇🔇🟩⬜⬜⬜\nunpause.vercel.app/daily/142/wwc',
     );
+  });
+
+  it('fills the grid on a first-try win, and brags about the tenth of a second', () => {
+    expect(build({ guesses: guesses(GuessResult.Correct) })).toBe(
+      'sopranino #142 · 1/6 · heard it at 0.1s\n🟩⬜⬜⬜⬜⬜\nunpause.vercel.app/daily/142/c',
+    );
+  });
+
+  it('says how long the streak is from the second day on', () => {
+    expect(build({ streak: 5 })).toContain('· 🔥5\n');
+    expect(build({ streak: 5 })).toMatch(/\/wwc5$/);
+    expect(build({ streak: 1 })).not.toContain('🔥');
   });
 
   it('counts guesses used, not points', () => {
@@ -55,7 +67,9 @@ describe('buildShareText', () => {
           GuessResult.Wrong,
         ),
       }),
-    ).toBe('sopranino #142 · X/6\n🔇⬜🟨🔇🔇🔇\nunpause.vercel.app/daily');
+    ).toBe(
+      'sopranino #142 · X/6\n🔇⬛🟨🔇🔇🔇\nunpause.vercel.app/daily/142/wsawww',
+    );
   });
 
   it('carries nothing that could spoil the answer', () => {
@@ -75,10 +89,10 @@ describe('buildShareText', () => {
 
   it('drops the scheme and any trailing slash from the link', () => {
     expect(build({ appUrl: 'https://unpaused.example.com/' })).toContain(
-      '\nunpaused.example.com/daily',
+      '\nunpaused.example.com/daily/142/',
     );
     expect(build({ appUrl: 'http://localhost:3000' })).toContain(
-      '\nlocalhost:3000/daily',
+      '\nlocalhost:3000/daily/142/',
     );
   });
 });
