@@ -2866,6 +2866,33 @@
         ]
       }
     },
+    "/me/recap": {
+      "get": {
+        "operationId": "RecapController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecapDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The player's year, across every mode",
+        "tags": [
+          "Api"
+        ]
+      }
+    },
     "/demo/playlists": {
       "get": {
         "operationId": "DemoController_getPlaylists",
@@ -5957,6 +5984,88 @@
           "streak",
           "dailyPlayedToday",
           "speedRunBest"
+        ]
+      },
+      "RecapArtistDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Queen"
+          },
+          "songsNamed": {
+            "type": "number",
+            "description": "Songs of theirs the player named",
+            "example": 9
+          }
+        },
+        "required": [
+          "name",
+          "songsNamed"
+        ]
+      },
+      "RecapDto": {
+        "type": "object",
+        "properties": {
+          "year": {
+            "type": "number",
+            "example": 2026
+          },
+          "ready": {
+            "type": "boolean",
+            "description": "Whether enough was played for the recap to say anything"
+          },
+          "songsToGo": {
+            "type": "number",
+            "description": "Songs left to play before it is ready"
+          },
+          "songsPlayed": {
+            "type": "number",
+            "description": "Songs answered, right or wrong, in every mode"
+          },
+          "songsNamed": {
+            "type": "number",
+            "description": "Songs answered right, in every mode"
+          },
+          "firstTryWins": {
+            "type": "number",
+            "description": "Rounds won on the first guess, at 0.1 seconds"
+          },
+          "topArtists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecapArtistDto"
+            }
+          },
+          "topDecade": {
+            "type": "number",
+            "description": "The decade most of the named songs came from",
+            "example": 1980
+          },
+          "bestDailyStreak": {
+            "type": "number",
+            "description": "Longest daily streak in days, 0 if none"
+          },
+          "bestSpeedRun": {
+            "type": "number",
+            "description": "Best speed run of the year, 0 if none"
+          },
+          "roomsPlayed": {
+            "type": "number",
+            "description": "Multiplayer rooms that reached their results"
+          }
+        },
+        "required": [
+          "year",
+          "ready",
+          "songsToGo",
+          "songsPlayed",
+          "songsNamed",
+          "firstTryWins",
+          "topArtists",
+          "bestDailyStreak",
+          "bestSpeedRun",
+          "roomsPlayed"
         ]
       },
       "DemoPlaylistDto": {

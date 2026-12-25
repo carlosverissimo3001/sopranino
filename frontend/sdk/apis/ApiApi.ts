@@ -55,6 +55,7 @@ import type {
   PlaylistSortBy,
   QuizNextResponseDto,
   QuizResultDto,
+  RecapDto,
   RequestEmailChangeControllerDto,
   RequestPasswordResetDto,
   RoomDto,
@@ -163,6 +164,8 @@ import {
     QuizNextResponseDtoToJSON,
     QuizResultDtoFromJSON,
     QuizResultDtoToJSON,
+    RecapDtoFromJSON,
+    RecapDtoToJSON,
     RequestEmailChangeControllerDtoFromJSON,
     RequestEmailChangeControllerDtoToJSON,
     RequestPasswordResetDtoFromJSON,
@@ -3109,6 +3112,35 @@ export class ApiApi extends runtime.BaseAPI {
      */
     async playlistImportControllerRefresh(requestParameters: PlaylistImportControllerRefreshRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<ImportedSetDto> {
         const response = await this.playlistImportControllerRefreshRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * The player\'s year, across every mode
+     */
+    async recapControllerGetRaw(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<RecapDto>> {
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/me/recap`;
+
+        const response = await this.request({
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        }, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => RecapDtoFromJSON(jsonValue));
+    }
+
+    /**
+     * The player\'s year, across every mode
+     */
+    async recapControllerGet(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<RecapDto> {
+        const response = await this.recapControllerGetRaw(initOverrides);
         return await response.value();
     }
 

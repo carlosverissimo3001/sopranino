@@ -51,3 +51,34 @@ export async function shareResult(text: string): Promise<ShareOutcome> {
     return 'failed';
   }
 }
+
+/**
+ * Hands an image to the native share sheet on a touch device, and downloads it
+ * everywhere else.
+ */
+export async function shareImage(
+  image: Blob,
+  fileName: string,
+): Promise<'shared' | 'saved' | 'dismissed'> {
+  const file = new File([image], fileName, { type: image.type });
+
+  if (navigator.canShare?.({ files: [file] }) && prefersShareSheet()) {
+    try {
+      await navigator.share({ files: [file] });
+      return 'shared';
+    } catch (err) {
+      if ((err as { name?: string } | null)?.name === 'AbortError') {
+        return 'dismissed';
+      }
+    }
+  }
+
+  const url = URL.createObjectURL(file);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  link.click();
+  // Not straight away: Safari reads the url after the click has returned.
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  return 'saved';
+}
