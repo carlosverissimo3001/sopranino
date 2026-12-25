@@ -1,6 +1,7 @@
 import { Test } from '@nestjs/testing';
 import { RedisService } from '@redis/redis.service';
 import { AppLoggerService } from '../../logger/logger.service';
+import { DeezerApiService } from '../../deezer/deezer-api.service';
 import { PreviewLookupService } from './preview-lookup.service';
 import {
   PREVIEW_CACHE_TTL_SECONDS,
@@ -13,18 +14,21 @@ const ITUNES_URL = 'https://audio.itunes/preview.m4a';
 const DEEZER_URL = 'https://cdns-preview.dzcdn.net/preview.mp3';
 const DEEZER_ID = 908604612;
 
-function itunesResponse(results: unknown[]) {
-  return { ok: true, text: async () => JSON.stringify({ results }) };
-}
-function deezerResponse(data: unknown[]) {
-  return { ok: true, text: async () => JSON.stringify({ data }) };
-}
-/** Deezer signs its preview links, so the id is re-minted on every read. */
-function deezerMint() {
+function reply(body: unknown) {
   return {
     ok: true,
-    text: async () => JSON.stringify({ id: DEEZER_ID, preview: DEEZER_URL }),
+    json: async () => body,
+    text: async () => JSON.stringify(body),
   };
+}
+const itunesResponse = (results: unknown[]) => reply({ results });
+const deezerResponse = (data: unknown[]) => reply({ data });
+const quotaExceeded = () => reply({ error: { type: 'Exception', code: 4 } });
+const signedFor = (seconds: number) =>
+  `${DEEZER_URL}?hdnea=exp=${Math.floor(Date.now() / 1000) + seconds}~hmac=x`;
+/** Deezer signs its preview links, so the id is re-minted on every read. */
+function deezerMint() {
+  return reply({ id: DEEZER_ID, preview: DEEZER_URL });
 }
 const deezerHit = {
   id: DEEZER_ID,
@@ -35,21 +39,32 @@ const deezerHit = {
 
 describe('PreviewLookupService', () => {
   let service: PreviewLookupService;
-  let redis: { get: jest.Mock; set: jest.Mock };
+  let redis: { get: jest.Mock; set: jest.Mock; takeSlot: jest.Mock };
   let fetchMock: jest.Mock;
 
   beforeEach(async () => {
-    redis = { get: jest.fn().mockResolvedValue(null), set: jest.fn() };
+    redis = {
+      get: jest.fn().mockResolvedValue(null),
+      set: jest.fn(),
+      takeSlot: jest.fn().mockResolvedValue(0),
+    };
     fetchMock = jest.fn();
     global.fetch = fetchMock as unknown as typeof fetch;
 
     const moduleRef = await Test.createTestingModule({
       providers: [
         PreviewLookupService,
+        DeezerApiService,
         { provide: RedisService, useValue: redis },
         {
           provide: AppLoggerService,
-          useValue: { child: () => ({ warn: jest.fn(), log: jest.fn() }) },
+          useValue: {
+            child: () => ({
+              warn: jest.fn(),
+              log: jest.fn(),
+              error: jest.fn(),
+            }),
+          },
         },
       ],
     }).compile();
@@ -65,7 +80,7 @@ describe('PreviewLookupService', () => {
   });
 
   it('re-mints a cached Deezer ref instead of replaying a signed url', async () => {
-    redis.get.mockResolvedValue(`deezer|${DEEZER_ID}`);
+    redis.get.mockResolvedValueOnce(`deezer|${DEEZER_ID}`);
     fetchMock.mockResolvedValueOnce(deezerMint());
 
     await expect(service.getPreviewUrl('t1', QUERY)).resolves.toBe(DEEZER_URL);
@@ -133,11 +148,7 @@ describe('PreviewLookupService', () => {
 
   it('uses the ISRC lookup first when one is known', async () => {
     fetchMock
-      .mockResolvedValueOnce({
-        ok: true,
-        text: async () =>
-          JSON.stringify({ id: DEEZER_ID, preview: DEEZER_URL }),
-      })
+      .mockResolvedValueOnce(reply({ id: DEEZER_ID, preview: DEEZER_URL }))
       .mockResolvedValueOnce(deezerMint());
 
     await expect(
@@ -148,11 +159,9 @@ describe('PreviewLookupService', () => {
 
   it("treats Deezer's 200-with-error-body for an unknown ISRC as a miss", async () => {
     fetchMock
-      .mockResolvedValueOnce({
-        ok: true,
-        text: async () =>
-          JSON.stringify({ error: { type: 'DataException', code: 800 } }),
-      })
+      .mockResolvedValueOnce(
+        reply({ error: { type: 'DataException', code: 800 } }),
+      )
       .mockResolvedValueOnce(
         itunesResponse([
           {
@@ -177,7 +186,7 @@ describe('PreviewLookupService', () => {
     await expect(service.getPreviewUrl('t1', QUERY)).resolves.toBe(DEEZER_URL);
   });
 
-  it('caches a miss when every source fails', async () => {
+  it('caches a miss when no source has the song', async () => {
     fetchMock
       .mockResolvedValueOnce(itunesResponse([]))
       .mockResolvedValueOnce(deezerResponse([]));
@@ -188,5 +197,78 @@ describe('PreviewLookupService', () => {
       PREVIEW_NOT_FOUND,
       PREVIEW_NOT_FOUND_TTL_SECONDS,
     );
+  });
+
+  // Cached as missing, a song looked up in a throttled moment had no audio
+  // for the next day.
+  it.each([
+    ['Deezer is throttling', () => Promise.resolve(quotaExceeded())],
+    ['Deezer is down', () => Promise.reject(new Error('timeout'))],
+  ])('does not cache a miss when %s', async (_, deezer) => {
+    fetchMock.mockResolvedValueOnce(itunesResponse([]));
+    fetchMock.mockImplementationOnce(deezer);
+
+    await expect(service.getPreviewUrl('t1', QUERY)).resolves.toBeNull();
+    expect(redis.set).not.toHaveBeenCalled();
+  });
+
+  it('does not cache a miss when iTunes is throttling', async () => {
+    fetchMock
+      .mockResolvedValueOnce({ ok: false, status: 403 })
+      .mockResolvedValueOnce(deezerResponse([]));
+
+    await expect(service.getPreviewUrl('t1', QUERY)).resolves.toBeNull();
+    expect(redis.set).not.toHaveBeenCalled();
+  });
+
+  describe('sharing a signed link', () => {
+    const ref = { source: 'deezer' as const, value: String(DEEZER_ID) };
+
+    it('keeps it only while eight minutes of it are left', async () => {
+      const url = signedFor(15 * 60);
+      fetchMock.mockResolvedValueOnce(reply({ id: DEEZER_ID, preview: url }));
+
+      await expect(service.mint(ref)).resolves.toBe(url);
+
+      const [key, value, ttl] = redis.set.mock.calls[0] as [
+        string,
+        string,
+        number,
+      ];
+      expect([key, value]).toEqual([`preview-link:${DEEZER_ID}`, url]);
+      expect(ttl).toBeGreaterThan(7 * 60 - 5);
+      expect(ttl).toBeLessThanOrEqual(7 * 60);
+    });
+
+    it('hands out the shared one without asking Deezer', async () => {
+      redis.get.mockResolvedValue('https://shared/link.mp3');
+
+      await expect(service.mint(ref)).resolves.toBe('https://shared/link.mp3');
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('does not share one that is nearly spent, or that never says when', async () => {
+      fetchMock
+        .mockResolvedValueOnce(
+          reply({ id: DEEZER_ID, preview: signedFor(5 * 60) }),
+        )
+        .mockResolvedValueOnce(deezerMint());
+
+      await service.mint(ref);
+      await service.mint(ref);
+
+      expect(redis.set).not.toHaveBeenCalled();
+    });
+
+    it('makes one call for a crowd that arrives together', async () => {
+      fetchMock.mockResolvedValue(deezerMint());
+
+      const links = await Promise.all(
+        Array.from({ length: 20 }, () => service.mint(ref)),
+      );
+
+      expect(new Set(links)).toEqual(new Set([DEEZER_URL]));
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
   });
 });

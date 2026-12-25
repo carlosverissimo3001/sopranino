@@ -3,6 +3,8 @@ import { AppLoggerService } from '../../logger/logger.service';
 import { ChartRepository } from '../repositories/chart.repository';
 import { ChartService } from './chart.service';
 import { CHARTS } from '../chart.constants';
+import { RedisService } from '@redis/redis.service';
+import { DeezerApiService } from '../../deezer/deezer-api.service';
 import { DeezerClient } from '../../playlist-import/providers/deezer/client';
 import { DeezerMembersService } from '../../playlist-import/providers/deezer/members.service';
 import { PoolService } from '../../pool/services/pool.service';
@@ -64,6 +66,11 @@ describe('ChartService', () => {
         { provide: TrackGroupService, useValue: trackGroups },
         DeezerClient,
         DeezerMembersService,
+        DeezerApiService,
+        {
+          provide: RedisService,
+          useValue: { takeSlot: () => Promise.resolve(0) },
+        },
         { provide: AppLoggerService, useValue: mockLogger },
       ],
     }).compile();

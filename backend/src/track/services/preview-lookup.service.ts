@@ -1,14 +1,17 @@
 import { Injectable } from '@nestjs/common';
 import { RedisService } from '@redis/redis.service';
+import {
+  DeezerApiService,
+  isDeezerAnswer,
+} from '../../deezer/deezer-api.service';
 import { AppLoggerService } from '../../logger/logger.service';
 import { isSameTrack } from './preview-match';
 import {
-  DEEZER_ISRC_URL,
-  DEEZER_TRACK_URL,
-  DEEZER_SEARCH_URL,
   ITUNES_SEARCH_URL,
   PREVIEW_CACHE_PREFIX,
   PREVIEW_CACHE_TTL_SECONDS,
+  PREVIEW_LINK_MIN_LEFT_SECONDS,
+  PREVIEW_LINK_PREFIX,
   PREVIEW_LOOKUP_TIMEOUT_MS,
   PREVIEW_NOT_FOUND,
   PREVIEW_NOT_FOUND_TTL_SECONDS,
@@ -69,12 +72,24 @@ export function parseRef(raw: string): PreviewRef | null {
   return value ? { source, value } : null;
 }
 
+/** A source that could not be asked, as opposed to one that has no such song. */
+class SourceUnavailable extends Error {}
+
+/** When a signed link stops working, in seconds since the epoch. */
+function linkExpiry(url: string): number | null {
+  const match = /exp=(\d+)/.exec(url);
+  return match ? Number(match[1]) : null;
+}
+
 @Injectable()
 export class PreviewLookupService {
   private readonly logger: AppLoggerService;
+  /** Links being fetched now, so a crowd on one song makes one call. */
+  private readonly minting = new Map<string, Promise<string | null>>();
 
   constructor(
     private readonly redis: RedisService,
+    private readonly deezer: DeezerApiService,
     appLogger: AppLoggerService,
   ) {
     this.logger = appLogger.child(PreviewLookupService.name);
@@ -93,10 +108,40 @@ export class PreviewLookupService {
     if (!DEEZER_SOURCES.includes(ref.source)) {
       return ref.value;
     }
-    const track = await this.getJson<DeezerTrack>(
-      `${DEEZER_TRACK_URL}${encodeURIComponent(ref.value)}`,
+    const underway = this.minting.get(ref.value);
+    if (underway) {
+      return underway;
+    }
+    const minted = this.mintDeezer(ref.value).finally(() =>
+      this.minting.delete(ref.value),
     );
-    return track?.preview ?? null;
+    this.minting.set(ref.value, minted);
+    return minted;
+  }
+
+  private async mintDeezer(deezerId: string): Promise<string | null> {
+    const shared = await this.redis.get(`${PREVIEW_LINK_PREFIX}${deezerId}`);
+    if (shared) {
+      return shared;
+    }
+    const track = await this.fromDeezer<DeezerTrack>(
+      `/track/${encodeURIComponent(deezerId)}`,
+    ).catch(() => null);
+    if (!track?.preview) {
+      return null;
+    }
+    await this.shareLink(deezerId, track.preview);
+    return track.preview;
+  }
+
+  private async shareLink(deezerId: string, url: string): Promise<void> {
+    const expiry = linkExpiry(url);
+    const shareFor =
+      expiry &&
+      expiry - Math.ceil(Date.now() / 1000) - PREVIEW_LINK_MIN_LEFT_SECONDS;
+    if (shareFor && shareFor > 0) {
+      await this.redis.set(`${PREVIEW_LINK_PREFIX}${deezerId}`, url, shareFor);
+    }
   }
 
   async getPreviewRef(
@@ -109,7 +154,7 @@ export class PreviewLookupService {
       return cached === PREVIEW_NOT_FOUND ? null : parseRef(cached);
     }
 
-    const found = await this.lookup(trackId, query);
+    const { found, everyoneAnswered } = await this.lookup(trackId, query);
 
     if (found) {
       await this.redis.set(
@@ -120,18 +165,23 @@ export class PreviewLookupService {
       return found;
     }
 
-    await this.redis.set(
-      cacheKey,
-      PREVIEW_NOT_FOUND,
-      PREVIEW_NOT_FOUND_TTL_SECONDS,
-    );
+    // A day without audio is right for a song nobody has, and wrong for one
+    // that was looked up while a source was throttling or down.
+    if (everyoneAnswered) {
+      await this.redis.set(
+        cacheKey,
+        PREVIEW_NOT_FOUND,
+        PREVIEW_NOT_FOUND_TTL_SECONDS,
+      );
+    }
     return null;
   }
 
   private async lookup(
     trackId: string,
     query: PreviewQuery,
-  ): Promise<PreviewRef | null> {
+  ): Promise<{ found: PreviewRef | null; everyoneAnswered: boolean }> {
+    let everyoneAnswered = true;
     const attempts: [Source, () => Promise<string | null>][] = [
       ['isrc', () => this.fromDeezerIsrc(query.isrc)],
       ['itunes', () => this.fromItunes(query)],
@@ -142,25 +192,31 @@ export class PreviewLookupService {
       try {
         const value = await attempt();
         if (value) {
-          return { source, value };
+          return { found: { source, value }, everyoneAnswered };
         }
       } catch (error) {
+        everyoneAnswered = false;
         this.logger.warn(
           `${source} preview lookup failed for ${trackId}: ${(error as Error).message}`,
         );
       }
     }
-    return null;
+    return { found: null, everyoneAnswered };
   }
 
   private async fromDeezerIsrc(isrc?: string): Promise<string | null> {
     if (!isrc) {
       return null;
     }
-    const track = await this.getJson<DeezerTrack>(
-      `${DEEZER_ISRC_URL}${encodeURIComponent(isrc)}`,
+    const track = await this.fromDeezer<DeezerTrack>(
+      `/track/isrc:${encodeURIComponent(isrc)}`,
     );
-    return track?.preview && track.id ? String(track.id) : null;
+    if (!track?.preview || !track.id) {
+      return null;
+    }
+    // The answer carries a fresh link, which saves the call for one.
+    await this.shareLink(String(track.id), track.preview);
+    return String(track.id);
   }
 
   private async fromItunes(query: PreviewQuery): Promise<string | null> {
@@ -170,10 +226,8 @@ export class PreviewLookupService {
       entity: 'song',
       limit: '5',
     });
-    const body = await this.getJson<{ results?: ItunesResult[] }>(
-      `${ITUNES_SEARCH_URL}?${params}`,
-    );
-    const hit = (body?.results ?? []).find(
+    const body = await this.fromItunesSearch(params);
+    const hit = (body.results ?? []).find(
       (result) =>
         result.previewUrl &&
         isSameTrack(
@@ -189,8 +243,8 @@ export class PreviewLookupService {
       q: `artist:"${query.artist}" track:"${query.title}"`,
       limit: '5',
     });
-    const body = await this.getJson<{ data?: DeezerTrack[] }>(
-      `${DEEZER_SEARCH_URL}?${params}`,
+    const body = await this.fromDeezer<{ data?: DeezerTrack[] }>(
+      `/search?${params}`,
     );
     const hit = (body?.data ?? []).find(
       (track) =>
@@ -201,17 +255,38 @@ export class PreviewLookupService {
           query,
         ),
     );
-    return hit?.id ? String(hit.id) : null;
-  }
-
-  private async getJson<T>(url: string): Promise<T | null> {
-    const response = await fetch(url, {
-      signal: AbortSignal.timeout(PREVIEW_LOOKUP_TIMEOUT_MS),
-    });
-    if (!response.ok) {
+    if (!hit?.preview || !hit.id) {
       return null;
     }
+    await this.shareLink(String(hit.id), hit.preview);
+    return String(hit.id);
+  }
+
+  /** Null when Deezer has no such thing; throws when it could not be asked. */
+  private async fromDeezer<T>(path: string): Promise<T | null> {
+    const result = await this.deezer.get<T>(path, {
+      timeoutMs: PREVIEW_LOOKUP_TIMEOUT_MS,
+    });
+    if (result.ok) {
+      return result.body;
+    }
+    if (isDeezerAnswer(result)) {
+      return null;
+    }
+    throw new SourceUnavailable('Deezer is throttling or not answering');
+  }
+
+  private async fromItunesSearch(
+    params: URLSearchParams,
+  ): Promise<{ results?: ItunesResult[] }> {
+    const response = await fetch(`${ITUNES_SEARCH_URL}?${params}`, {
+      signal: AbortSignal.timeout(PREVIEW_LOOKUP_TIMEOUT_MS),
+    });
+    // A search with no hits is a 200, so anything else is iTunes throttling.
+    if (!response.ok) {
+      throw new SourceUnavailable(`iTunes answered ${response.status}`);
+    }
     // iTunes serves its JSON as text/javascript.
-    return JSON.parse(await response.text()) as T;
+    return JSON.parse(await response.text()) as { results?: ItunesResult[] };
   }
 }

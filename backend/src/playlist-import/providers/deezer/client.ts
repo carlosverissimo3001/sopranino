@@ -1,50 +1,38 @@
 import { Injectable } from '@nestjs/common';
-import { DEEZER_API, DEEZER_PACE_MS, DEEZER_QUOTA_ERROR } from '../../consts';
-import type {
-  DeezerPlaylist,
-  DeezerPlaylistTrack,
-  DeezerResult,
-} from './types';
+import {
+  DeezerApiService,
+  isDeezerAnswer,
+  type DeezerResult,
+} from '../../../deezer/deezer-api.service';
+import type { DeezerPlaylist, DeezerPlaylistTrack } from './types';
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 @Injectable()
 export class DeezerClient {
-  /**
-   * Deezer answers 200 with an error body when it is throttling, so only that
-   * code and network failures are retried; any other error is the answer.
-   */
-  async get<T>(path: string, attempts = 4): Promise<DeezerResult<T>> {
-    let code: number | undefined;
+  constructor(private readonly api: DeezerApiService) {}
+
+  /** Tries again while Deezer is throttling or silent; an answer is final. */
+  async get<T>(
+    path: string,
+    { attempts = 4, background = true } = {},
+  ): Promise<DeezerResult<T>> {
+    let result: DeezerResult<T> = { ok: false };
     for (let attempt = 0; attempt < attempts; attempt++) {
-      try {
-        const response = await fetch(`${DEEZER_API}${path}`, {
-          headers: { 'Accept-Language': 'en' },
-          signal: AbortSignal.timeout(10_000),
-        });
-        if (response.ok) {
-          const body = (await response.json()) as T & {
-            error?: { code?: number };
-          };
-          await sleep(DEEZER_PACE_MS);
-          if (!body?.error) {
-            return { ok: true, body };
-          }
-          code = body.error.code;
-          if (code !== DEEZER_QUOTA_ERROR) {
-            return { ok: false, code };
-          }
-        }
-      } catch {
-        // Falls through to the backoff below.
+      if (attempt > 0) {
+        await sleep(1000 * attempt);
       }
-      await sleep(1000 * (attempt + 1));
+      result = await this.api.get<T>(path, { timeoutMs: 10_000, background });
+      if (isDeezerAnswer(result)) {
+        return result;
+      }
     }
-    return { ok: false, code };
+    return result;
   }
 
   async playlist(id: string): Promise<DeezerResult<DeezerPlaylist>> {
-    return this.get<DeezerPlaylist>(`/playlist/${id}`);
+    // Read while a player waits to hear whether their link works.
+    return this.get<DeezerPlaylist>(`/playlist/${id}`, { background: false });
   }
 
   async playlistTracks(

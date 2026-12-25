@@ -1,12 +1,13 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { TrackArtistsService } from './track-artists.service';
+import { DeezerApiService } from '../../deezer/deezer-api.service';
 import { RedisService } from '@redis/redis.service';
 import { AppLoggerService } from '../../logger/logger.service';
 import { TRACK_ARTISTS_TTL } from '../../consts';
 
 describe('TrackArtistsService', () => {
   let service: TrackArtistsService;
-  let redis: { get: jest.Mock; set: jest.Mock };
+  let redis: { get: jest.Mock; set: jest.Mock; takeSlot: jest.Mock };
   let fetchMock: jest.Mock;
 
   const answering = (body: unknown, ok = true) => ({
@@ -18,6 +19,7 @@ describe('TrackArtistsService', () => {
     redis = {
       get: jest.fn().mockResolvedValue(null),
       set: jest.fn().mockResolvedValue(undefined),
+      takeSlot: jest.fn().mockResolvedValue(0),
     };
     fetchMock = jest.fn();
     global.fetch = fetchMock as unknown as typeof fetch;
@@ -25,6 +27,7 @@ describe('TrackArtistsService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         TrackArtistsService,
+        DeezerApiService,
         { provide: RedisService, useValue: redis },
         {
           provide: AppLoggerService,
