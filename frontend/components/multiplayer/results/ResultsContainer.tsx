@@ -141,7 +141,7 @@ export function ResultsContainer({ roomId }: ResultsContainerProps) {
       >
         <div className="max-w-md text-center">
           <p className="mb-4 text-red-400">Failed to load results</p>
-          <Link href="/" className="text-sm text-[#1DB954] hover:underline">
+          <Link href="/" className="text-sm text-spotify-green hover:underline">
             Back to Home
           </Link>
         </div>

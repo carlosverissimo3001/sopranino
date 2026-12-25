@@ -40,7 +40,7 @@ function TrackGroupCardComponent({
             {group.imageUrl ? (
               <Image src={group.imageUrl} alt="" fill />
             ) : (
-              <div className="w-full h-full bg-zinc-800 flex items-center justify-center">
+              <div className="dark w-full h-full bg-zinc-800 flex items-center justify-center">
                 <ListMusic className="text-fg/10 w-12 h-12" />
               </div>
             )}

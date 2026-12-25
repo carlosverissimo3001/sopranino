@@ -275,7 +275,7 @@ export function StreakQuestionsAdmin() {
                         {q.category}
                       </span>
                       {!q.isActive && (
-                        <span className="text-xs text-red-400/80 bg-red-400/10 px-2 py-0.5 rounded">
+                        <span className="text-xs text-red-400 dark:text-red-400/80 bg-red-400/10 px-2 py-0.5 rounded">
                           Inactive
                         </span>
                       )}
@@ -295,7 +295,7 @@ export function StreakQuestionsAdmin() {
                         variant="ghost"
                         size="icon"
                         onClick={() => handleDelete(q.id)}
-                        className="text-red-400/70 hover:text-red-400"
+                        className="text-red-400 dark:text-red-400/70 dark:hover:text-red-400"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </Button>

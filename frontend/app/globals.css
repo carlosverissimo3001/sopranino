@@ -19,24 +19,28 @@
 
 /* Boost muted text contrast in light mode.
    Dark-mode opacity values (e.g. /40, /50) are designed for white-on-black
-   and produce low-contrast gray when applied to black-on-white. */
-html:not(.dark) .text-fg\/60,
-html:not(.dark) .text-fg\/50 { color: rgb(0 0 0 / 0.75) !important; }
-html:not(.dark) .text-fg\/40 { color: rgb(0 0 0 / 0.60) !important; }
-html:not(.dark) .text-fg\/30 { color: rgb(0 0 0 / 0.50) !important; }
-html:not(.dark) .text-fg\/25 { color: rgb(0 0 0 / 0.42) !important; }
-html:not(.dark) .text-fg\/20 { color: rgb(0 0 0 / 0.35) !important; }
+   and produce low-contrast gray when applied to black-on-white.
+   Every step someone reads from is above 4.5:1 on white and on a surface;
+   /20 is for decoration. `:not(.dark *)` leaves alone a card that is dark in both themes. */
+html:not(.dark) .text-fg\/60:not(.dark *) { color: rgb(0 0 0 / 0.75) !important; }
+html:not(.dark) .text-fg\/50:not(.dark *) { color: rgb(0 0 0 / 0.75) !important; }
+html:not(.dark) .text-fg\/45:not(.dark *) { color: rgb(0 0 0 / 0.70) !important; }
+html:not(.dark) .text-fg\/40:not(.dark *) { color: rgb(0 0 0 / 0.66) !important; }
+html:not(.dark) .text-fg\/35:not(.dark *) { color: rgb(0 0 0 / 0.63) !important; }
+html:not(.dark) .text-fg\/30:not(.dark *) { color: rgb(0 0 0 / 0.60) !important; }
+html:not(.dark) .text-fg\/25:not(.dark *) { color: rgb(0 0 0 / 0.57) !important; }
+html:not(.dark) .text-fg\/20:not(.dark *) { color: rgb(0 0 0 / 0.35) !important; }
 
 /* The same floor for dark mode, where most players are. White at /30 over
    #121212 is 2.7:1, so every track count and caption failed AA; the ladder
    stays monotone so the hierarchy survives the lift. */
-html.dark .text-fg\/25 { color: rgb(255 255 255 / 0.50); }
-html.dark .text-fg\/30 { color: rgb(255 255 255 / 0.54); }
-html.dark .text-fg\/35 { color: rgb(255 255 255 / 0.57); }
-html.dark .text-fg\/40 { color: rgb(255 255 255 / 0.60); }
-html.dark .text-fg\/45 { color: rgb(255 255 255 / 0.63); }
-html.dark .text-fg\/50 { color: rgb(255 255 255 / 0.66); }
-html.dark .text-fg\/60 { color: rgb(255 255 255 / 0.72); }
+.dark .text-fg\/25 { color: rgb(255 255 255 / 0.50); }
+.dark .text-fg\/30 { color: rgb(255 255 255 / 0.54); }
+.dark .text-fg\/35 { color: rgb(255 255 255 / 0.57); }
+.dark .text-fg\/40 { color: rgb(255 255 255 / 0.60); }
+.dark .text-fg\/45 { color: rgb(255 255 255 / 0.63); }
+.dark .text-fg\/50 { color: rgb(255 255 255 / 0.66); }
+.dark .text-fg\/60 { color: rgb(255 255 255 / 0.72); }
 
 /* Browser surfaces are part of the design: a selection and a caret in the
    app's own green rather than the platform blue. */
@@ -51,11 +55,11 @@ body {
 
 /* #1DB954 as text on a light surface is 2.4:1, under AA even for large text.
    Backgrounds keep the brand green; only text is darkened. */
-html:not(.dark) .text-spotify-green { color: #0e7a37; }
-html:not(.dark) .text-spotify-green\/90 { color: rgb(14 122 55 / 0.9); }
-html:not(.dark) .text-spotify-green\/80 { color: rgb(14 122 55 / 0.85); }
-html:not(.dark) .text-spotify-green\/70 { color: rgb(14 122 55 / 0.8); }
-html:not(.dark) .text-spotify-green\/60 { color: rgb(14 122 55 / 0.75); }
+html:not(.dark) .text-spotify-green:not(.dark *) { color: #0e7a37; }
+html:not(.dark) .text-spotify-green\/90:not(.dark *) { color: rgb(14 122 55 / 0.9); }
+html:not(.dark) .text-spotify-green\/80:not(.dark *) { color: rgb(14 122 55 / 0.85); }
+html:not(.dark) .text-spotify-green\/70:not(.dark *) { color: rgb(14 122 55 / 0.8); }
+html:not(.dark) .text-spotify-green\/60:not(.dark *) { color: rgb(14 122 55 / 0.75); }
 
 .dark {
   --fg: 255 255 255;

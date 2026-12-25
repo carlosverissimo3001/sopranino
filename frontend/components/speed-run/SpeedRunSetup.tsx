@@ -199,13 +199,13 @@ export function SpeedRunSetup({
         </p>
         <div className="flex items-center justify-center gap-4">
           {personalBest > 0 && (
-            <p className="text-orange-400/80 text-sm font-semibold">
+            <p className="text-orange-400 dark:text-orange-400/80 text-sm font-semibold">
               Your best: {personalBest}
             </p>
           )}
           <Link
             href="/speed-run/leaderboard"
-            className="inline-flex items-center gap-1.5 text-amber-400/70 hover:text-amber-400 transition-colors text-xs font-bold uppercase tracking-wider"
+            className="inline-flex items-center gap-1.5 text-amber-400 dark:text-amber-400/70 dark:hover:text-amber-400 transition-colors text-xs font-bold uppercase tracking-wider"
           >
             <Trophy className="w-3.5 h-3.5" />
             Leaderboard
@@ -231,7 +231,7 @@ export function SpeedRunSetup({
               }`}
             >
               {d.duration}
-              <span className="ml-1.5 text-[10px] font-semibold uppercase tracking-wide opacity-60">
+              <span className="ml-1.5 text-[10px] font-semibold uppercase tracking-wide opacity-90 dark:opacity-60">
                 {d.label}
               </span>
             </button>

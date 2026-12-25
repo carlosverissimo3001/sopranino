@@ -36,7 +36,7 @@ const PODIUM_STYLES: Record<
   1: {
     ring: 'ring-amber-400/40',
     bg: 'bg-gradient-to-br from-amber-400/30 to-amber-500/15 border-amber-500/40 dark:from-amber-400/15 dark:to-amber-600/5 dark:border-amber-400/25',
-    text: 'text-amber-600 dark:text-amber-300',
+    text: 'text-amber-700 dark:text-amber-300',
     icon: Crown,
   },
   2: {

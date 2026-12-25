@@ -28,7 +28,7 @@ import { TrackGroupDtoTypeEnum, type PlaylistItemDto } from '@/sdk';
 function WaitingCard({ set, line }: { set: PlaylistItemDto; line: string }) {
   return (
     <div className="mx-auto flex h-full w-full max-w-[400px] flex-col rounded-xl border border-fg/5 bg-surface p-3 sm:rounded-2xl sm:p-5 md:h-auto">
-      <div className="relative mb-3 aspect-square w-full overflow-hidden rounded-lg bg-zinc-800 sm:mb-5 sm:rounded-xl">
+      <div className="dark relative mb-3 aspect-square w-full overflow-hidden rounded-lg bg-zinc-800 sm:mb-5 sm:rounded-xl">
         {set.imageUrl ? (
           <Image
             src={set.imageUrl}

@@ -124,7 +124,7 @@ function RoundScoreSummary({
       style={GLASS_STYLE}
     >
       <p className="text-sm text-fg/50 mb-1">Your score this round</p>
-      <p className="text-3xl font-black text-[#1DB954] tabular-nums">
+      <p className="text-3xl font-black text-spotify-green tabular-nums">
         +{myRoundResult.score}
       </p>
       <p className="text-xs text-fg/30 mt-1">
