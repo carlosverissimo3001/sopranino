@@ -571,16 +571,18 @@ export class GameService {
   }
 
   /**
-   * Returns existing metadata if fresh (<30 days), otherwise fetches from Last.fm.
+   * The set a game draws from, for hints that should not repeat it. Its games
+   * outlive a deleted set, and lose only that.
    */
-  /** The set a game draws from, for hints that should not repeat it. */
   private async hintSet(trackGroupId?: string): Promise<HintSet | undefined> {
     if (!trackGroupId) return undefined;
-    const { type, name } =
-      await this.trackGroupService.requireById(trackGroupId);
-    return { type, name };
+    const group = await this.trackGroupService.findById(trackGroupId);
+    return group ? { type: group.type, name: group.name } : undefined;
   }
 
+  /**
+   * Returns existing metadata if fresh (<30 days), otherwise fetches from Last.fm.
+   */
   private async fetchOrReuseMetadata(
     trackId: string,
     trackName: string,

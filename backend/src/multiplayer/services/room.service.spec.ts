@@ -88,12 +88,12 @@ describe('RoomService', () => {
   const mockPresence = { onlineUserIds: jest.fn().mockResolvedValue([]) };
 
   const mockTrackGroupService = {
-    requireById: jest.fn(),
+    findById: jest.fn(),
     // The real rule over the mocked lookup, so hidden sets stay hidden here too.
     requireVisible: jest.fn(
       async (id: string, user: never): Promise<unknown> => {
         const group: { type: TrackGroupType } =
-          await mockTrackGroupService.requireById(id);
+          await mockTrackGroupService.findById(id);
         if (!TrackGroupService.isListable(group.type, user)) {
           throw new NotFoundException(`No track group ${id}`);
         }
@@ -791,7 +791,7 @@ describe('RoomService', () => {
         id: HOST_USER_ID,
       });
       mockRoomRepository.findById.mockResolvedValue(makeRoom());
-      mockTrackGroupService.requireById.mockResolvedValue({
+      mockTrackGroupService.findById.mockResolvedValue({
         id: 'set-taylor',
         type: TrackGroupType.ARTIST,
         name: 'Taylor Swift',
@@ -838,7 +838,7 @@ describe('RoomService', () => {
         isTrusted: false,
       });
       mockRoomRepository.findById.mockResolvedValue(makeRoom());
-      mockTrackGroupService.requireById.mockResolvedValue({
+      mockTrackGroupService.findById.mockResolvedValue({
         id: 'set-special',
         type: TrackGroupType.SPECIAL,
         name: 'Private',

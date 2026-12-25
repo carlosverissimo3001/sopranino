@@ -292,9 +292,9 @@ describe('TrackGroupService', () => {
     mockRepository.findById.mockResolvedValue(null);
     const service = await build();
 
-    await expect(service.requireById('made-up')).rejects.toBeInstanceOf(
-      NotFoundException,
-    );
+    await expect(
+      service.requireVisible('made-up', null),
+    ).rejects.toBeInstanceOf(NotFoundException);
   });
 
   describe('who a special group is for', () => {
