@@ -2,6 +2,7 @@
   "name": "sopranino",
   "version": "2.3.0",
   "private": true,
+  "packageManager": "pnpm@10.27.0",
   "pnpm": {
     "onlyBuiltDependencies": [
       "@nestjs/core",
