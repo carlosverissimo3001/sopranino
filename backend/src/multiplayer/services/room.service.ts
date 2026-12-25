@@ -262,6 +262,12 @@ export class RoomService {
       throw new ForbiddenException('Only the host can start the game');
     }
 
+    // A second click, or the host's other tab. The game they asked for is
+    // under way, so that is the answer rather than an error.
+    if (room.status === RoomStatus.PLAYING) {
+      return RoomDto.fromEntity(room);
+    }
+
     if (room.status !== RoomStatus.WAITING) {
       throw new BadRequestException('Game has already started or completed');
     }
@@ -299,17 +305,16 @@ export class RoomService {
       );
     }
 
-    const updated = await this.roomRepository.updateStatus(
-      roomId,
-      RoomStatus.PLAYING,
-      {
-        startedAt: new Date(),
-        trackIds,
-      },
-    );
+    const started = await this.roomRepository.startIfWaiting(roomId, trackIds);
+    const updated = await this.findRoomOrThrow(roomId);
+    if (!started && updated.status !== RoomStatus.PLAYING) {
+      throw new BadRequestException('This room has closed');
+    }
 
     const dto = RoomDto.fromEntity(updated);
-    this.roomsGateway.emitRoomUpdate(roomId, dto);
+    if (started) {
+      this.roomsGateway.emitRoomUpdate(roomId, dto);
+    }
     return dto;
   }
 

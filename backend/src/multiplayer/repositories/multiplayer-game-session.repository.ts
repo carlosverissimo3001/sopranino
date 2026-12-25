@@ -26,21 +26,39 @@ export class MultiplayerGameSessionRepository {
     });
   }
 
+  /**
+   * Starts the player's round, or hands back the one already started. Two
+   * fetches of a round sent at once both get here; the insert skips a clash on
+   * the (user, room, track) key rather than failing, and both read back the
+   * one row.
+   */
   async createSession(
     userId: string,
     roomId: string,
     trackId: string,
   ): Promise<SessionWithTrack> {
-    return this.prisma.gameSession.create({
-      data: {
-        userId,
-        playlistId: `multiplayer-${roomId}`,
-        mode: GameMode.MULTIPLAYER,
-        trackId,
-        currentRound: 0,
-        guesses: [],
-        status: GameStatus.PLAYING,
-        multiplayerRoomId: roomId,
+    await this.prisma.gameSession.createMany({
+      data: [
+        {
+          userId,
+          playlistId: `multiplayer-${roomId}`,
+          mode: GameMode.MULTIPLAYER,
+          trackId,
+          currentRound: 0,
+          guesses: [],
+          status: GameStatus.PLAYING,
+          multiplayerRoomId: roomId,
+        },
+      ],
+      skipDuplicates: true,
+    });
+    return this.prisma.gameSession.findUniqueOrThrow({
+      where: {
+        userId_multiplayerRoomId_trackId: {
+          userId,
+          multiplayerRoomId: roomId,
+          trackId,
+        },
       },
       include: { track: true },
     });
@@ -57,6 +75,7 @@ export class MultiplayerGameSessionRepository {
         mode: GameMode.MULTIPLAYER,
         status: GameStatus.PLAYING,
       },
+      orderBy: { createdAt: 'asc' },
       include: { track: true },
     });
   }

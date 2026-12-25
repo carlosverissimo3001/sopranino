@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { GameMode } from '@prisma/client';
+import { GameMode, GameStatus } from '@prisma/client';
 import { AccountMergeService } from './account-merge.service';
 import { PrismaService } from '@prisma/prisma.service';
 
@@ -43,7 +43,7 @@ const mockPrismaService = {
   },
   gameSession: { updateMany: jest.fn() },
   gauntletRun: { updateMany: jest.fn() },
-  multiplayerRoom: { updateMany: jest.fn() },
+  multiplayerRoom: { findMany: jest.fn(), updateMany: jest.fn() },
   roomPlayer: { findMany: jest.fn(), update: jest.fn(), delete: jest.fn() },
   trackGroupMember: { findMany: jest.fn(), createMany: jest.fn() },
   feedback: { updateMany: jest.fn() },
@@ -56,6 +56,7 @@ describe('AccountMergeService', () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    mockPrismaService.multiplayerRoom.findMany.mockResolvedValue([]);
     mockPrismaService.roomPlayer.findMany.mockResolvedValue([]);
     mockPrismaService.user.findUniqueOrThrow.mockImplementation(
       ({ where }: { where: { id: string } }) =>
@@ -199,6 +200,35 @@ describe('AccountMergeService', () => {
     });
     expect(mockPrismaService.roomPlayer.delete).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['both are seated', [SOURCE, SURVIVOR], SOURCE],
+    ['only the account is', [SURVIVOR], SOURCE],
+    ['only the guest is', [SOURCE], SURVIVOR],
+    ['neither is', [], SOURCE],
+  ])(
+    'in a room both played where %s, one of them gives up its rounds first',
+    async (_, seated, released) => {
+      mockPrismaService.stats.findMany.mockResolvedValue([]);
+      mockPrismaService.multiplayerRoom.findMany.mockResolvedValue([
+        { id: 'room-1', players: seated.map((userId) => ({ userId })) },
+      ]);
+
+      await service.merge(SOURCE, SURVIVOR);
+
+      const inRoom = { userId: released, multiplayerRoomId: 'room-1' };
+      expect(mockPrismaService.gameSession.updateMany.mock.calls).toEqual([
+        [
+          {
+            where: { ...inRoom, status: GameStatus.PLAYING },
+            data: { status: GameStatus.ABANDONED },
+          },
+        ],
+        [{ where: inRoom, data: { multiplayerRoomId: null } }],
+        [{ where: { userId: SOURCE }, data: { userId: SURVIVOR } }],
+      ]);
+    },
+  );
 
   it('rehosts the rooms the source created', async () => {
     mockPrismaService.stats.findMany.mockResolvedValue([]);

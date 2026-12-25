@@ -156,11 +156,9 @@ export class RoomRepository {
     roomId: string,
     status: RoomStatus,
     extra?: {
-      startedAt?: Date;
       completedAt?: Date;
       finishDeadline?: Date | null;
       endedByHost?: boolean;
-      trackIds?: string[];
     },
   ): Promise<RoomWithPlayers> {
     return this.prisma.multiplayerRoom.update({
@@ -168,6 +166,19 @@ export class RoomRepository {
       data: { status, ...extra },
       include: PLAYERS_INCLUDE,
     });
+  }
+
+  /**
+   * Takes a room from the lobby into its game. False when it was no longer
+   * waiting: picking the songs takes seconds, long enough for a second click
+   * to have started it, or for the host to have left.
+   */
+  async startIfWaiting(roomId: string, trackIds: string[]): Promise<boolean> {
+    const { count } = await this.prisma.multiplayerRoom.updateMany({
+      where: { id: roomId, status: RoomStatus.WAITING },
+      data: { status: RoomStatus.PLAYING, startedAt: new Date(), trackIds },
+    });
+    return count === 1;
   }
 
   async addToPlayerScore(playerId: string, score: number): Promise<void> {

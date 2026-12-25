@@ -95,6 +95,9 @@ model GameSession {
   updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at")
   completedAt DateTime? @map("completed_at")
 
+  /// One session per player per round: a room never draws a song twice. Solo
+  /// games have no room, and Postgres never counts two nulls as a clash.
+  @@unique([userId, multiplayerRoomId, trackId])
   @@index([userId])
   @@index([userId, mode])
   @@index([userId, createdAt])

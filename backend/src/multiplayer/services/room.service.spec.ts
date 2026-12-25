@@ -76,6 +76,7 @@ describe('RoomService', () => {
     expireRooms: jest.fn(),
     removePlayer: jest.fn(),
     updateStatus: jest.fn(),
+    startIfWaiting: jest.fn(),
     setTrackSource: jest.fn(),
     inviteCodeExists: jest.fn(),
     findFindableWaiting: jest.fn(),
@@ -889,6 +890,8 @@ describe('RoomService', () => {
   });
 
   describe('startGame', () => {
+    const TRACKS = ['track-1', 'track-2', 'track-3', 'track-4', 'track-5'];
+
     const roomOfTwo = () => ({
       ...makeRoom(),
       players: [
@@ -908,17 +911,11 @@ describe('RoomService', () => {
       mockAuthService.getUserBySessionId.mockResolvedValue({
         id: HOST_USER_ID,
       });
-      mockRoomRepository.findById.mockResolvedValue(roomOfTwo());
-      mockTrackPoolService.selectTracksForRoom.mockResolvedValue([
-        'track-1',
-        'track-2',
-        'track-3',
-        'track-4',
-        'track-5',
-      ]);
-      mockRoomRepository.updateStatus.mockResolvedValue(
-        makeRoom({ status: RoomStatus.PLAYING }),
-      );
+      mockRoomRepository.findById
+        .mockResolvedValueOnce(roomOfTwo())
+        .mockResolvedValueOnce(makeRoom({ status: RoomStatus.PLAYING }));
+      mockTrackPoolService.selectTracksForRoom.mockResolvedValue(TRACKS);
+      mockRoomRepository.startIfWaiting.mockResolvedValue(true);
 
       const result = await service.startGame(HOST_SESSION, ROOM_ID);
 
@@ -929,13 +926,41 @@ describe('RoomService', () => {
         trackSource: TrackSource.POOL,
         trackGroupId: undefined,
       });
-      expect(mockRoomRepository.updateStatus).toHaveBeenCalledWith(
+      expect(mockRoomRepository.startIfWaiting).toHaveBeenCalledWith(
         ROOM_ID,
-        RoomStatus.PLAYING,
-        {
-          startedAt: expect.any(Date),
-          trackIds: ['track-1', 'track-2', 'track-3', 'track-4', 'track-5'],
-        },
+        TRACKS,
+      );
+      expect(mockRoomsGateway.emitRoomUpdate).toHaveBeenCalledTimes(1);
+    });
+
+    it('answers a start that lost the race with the game that won it', async () => {
+      mockAuthService.getUserBySessionId.mockResolvedValue({
+        id: HOST_USER_ID,
+      });
+      mockRoomRepository.findById
+        .mockResolvedValueOnce(roomOfTwo())
+        .mockResolvedValueOnce(makeRoom({ status: RoomStatus.PLAYING }));
+      mockTrackPoolService.selectTracksForRoom.mockResolvedValue(TRACKS);
+      mockRoomRepository.startIfWaiting.mockResolvedValue(false);
+
+      const result = await service.startGame(HOST_SESSION, ROOM_ID);
+
+      expect(result.status).toBe(RoomStatus.PLAYING);
+      expect(mockRoomsGateway.emitRoomUpdate).not.toHaveBeenCalled();
+    });
+
+    it('does not bring back a room that closed while the songs were picked', async () => {
+      mockAuthService.getUserBySessionId.mockResolvedValue({
+        id: HOST_USER_ID,
+      });
+      mockRoomRepository.findById
+        .mockResolvedValueOnce(roomOfTwo())
+        .mockResolvedValueOnce(makeRoom({ status: RoomStatus.EXPIRED }));
+      mockTrackPoolService.selectTracksForRoom.mockResolvedValue(TRACKS);
+      mockRoomRepository.startIfWaiting.mockResolvedValue(false);
+
+      await expect(service.startGame(HOST_SESSION, ROOM_ID)).rejects.toThrow(
+        'This room has closed',
       );
     });
 
@@ -948,7 +973,7 @@ describe('RoomService', () => {
       await expect(service.startGame(HOST_SESSION, ROOM_ID)).rejects.toThrow(
         'Need at least 2 players to start',
       );
-      expect(mockRoomRepository.updateStatus).not.toHaveBeenCalled();
+      expect(mockRoomRepository.startIfWaiting).not.toHaveBeenCalled();
     });
 
     it('should throw ForbiddenException when non-host tries to start', async () => {
@@ -962,7 +987,7 @@ describe('RoomService', () => {
       );
     });
 
-    it('should throw BadRequestException when room is already PLAYING', async () => {
+    it('answers a second start with the game already under way', async () => {
       mockAuthService.getUserBySessionId.mockResolvedValue({
         id: HOST_USER_ID,
       });
@@ -970,10 +995,25 @@ describe('RoomService', () => {
         makeRoom({ status: RoomStatus.PLAYING }),
       );
 
-      await expect(service.startGame(HOST_SESSION, ROOM_ID)).rejects.toThrow(
-        BadRequestException,
-      );
+      const result = await service.startGame(HOST_SESSION, ROOM_ID);
+
+      expect(result.status).toBe(RoomStatus.PLAYING);
+      expect(mockTrackPoolService.selectTracksForRoom).not.toHaveBeenCalled();
     });
+
+    it.each([RoomStatus.COMPLETED, RoomStatus.EXPIRED])(
+      'refuses to start a room that is %s',
+      async (status) => {
+        mockAuthService.getUserBySessionId.mockResolvedValue({
+          id: HOST_USER_ID,
+        });
+        mockRoomRepository.findById.mockResolvedValue(makeRoom({ status }));
+
+        await expect(service.startGame(HOST_SESSION, ROOM_ID)).rejects.toThrow(
+          BadRequestException,
+        );
+      },
+    );
 
     it('should throw NotFoundException for non-existent room', async () => {
       mockAuthService.getUserBySessionId.mockResolvedValue({
@@ -993,6 +1033,9 @@ describe('RoomService', () => {
         id: HOST_USER_ID,
       });
       mockRoomRepository.findById.mockResolvedValue(makeRoom());
+      mockRoomRepository.updateStatus.mockResolvedValue(
+        makeRoom({ status: RoomStatus.EXPIRED }),
+      );
 
       await service.leaveRoom(HOST_SESSION, ROOM_ID);
 
