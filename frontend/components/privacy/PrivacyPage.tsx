@@ -99,6 +99,11 @@ const COOKIES = [
     lasts: '1 year',
   },
   {
+    name: 'unpaused_played',
+    purpose: 'Shows the game modes once you have finished a round',
+    lasts: '1 year',
+  },
+  {
     name: 'unpaused_oauth_state',
     purpose: 'Secures a Spotify or Google sign-in',
     lasts: '10 min',
@@ -373,8 +378,9 @@ export function PrivacyPage() {
             </div>
             <p className="mt-3">
               Your browser also stores, on your device only, the email address
-              you last signed in with and when you last dismissed the sign-up
-              prompt. Clearing your site data removes both.
+              you last signed in with, when you last dismissed the sign-up
+              prompt and whether you have seen the first-round tip. Clearing
+              your site data removes them all.
             </p>
           </Section>
 
