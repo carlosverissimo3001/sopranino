@@ -14,7 +14,6 @@ Name | Type
 `gapDays` | number
 `freezesAvailable` | number
 `freezeCost` | number
-`isTrusted` | boolean
 
 ## Example
 
@@ -31,7 +30,6 @@ const example = {
   "gapDays": null,
   "freezesAvailable": null,
   "freezeCost": null,
-  "isTrusted": null,
 } satisfies StreakStatusDto
 
 console.log(example)

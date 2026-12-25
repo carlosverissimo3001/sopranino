@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import Image from 'next/image';
 import { motion, AnimatePresence, Variants } from 'framer-motion';
 import { useImageColor } from '@/hooks/misc/useImageColor';
@@ -12,6 +12,7 @@ import { AudioDebugPanel } from './AudioDebugPanel';
 import { GuessHistoryList } from './GuessHistoryList';
 import { GuessInput, type GuessSearchState } from './GuessInput';
 import { HintPanel } from './HintPanel';
+import { markRoundFinished } from '@/lib/first-round';
 import { knownFromGuesses } from '@/lib/guess-match';
 import { PlaySnippetButton } from './PlaySnippetButton';
 import { RoundProgressBar } from './RoundProgressBar';
@@ -86,6 +87,8 @@ interface GameRoundViewProps {
   showCover?: boolean;
   /** No round has been started yet: play starts one, and there is nothing to guess. */
   idle?: boolean;
+  /** Said in the hints' row while idle, when there are none to show. */
+  idleLine?: ReactNode;
   /** A round is being started: what the waiting frame says it is picking. */
   startingLine?: string;
 }
@@ -106,6 +109,7 @@ export function GameRoundView({
   roundKey = 0,
   showCover = true,
   idle = false,
+  idleLine,
   startingLine,
 }: GameRoundViewProps) {
   const starting = startingLine !== undefined;
@@ -124,6 +128,11 @@ export function GameRoundView({
     snippetProgress,
     snippetPeaks,
   } = audio;
+
+  // Every mode's rounds end here, and any of them teaches the game.
+  useEffect(() => {
+    if (isOver) markRoundFinished();
+  }, [isOver]);
 
   const albumArtColor = useImageColor(isOver ? round.answerImageUrl : null);
 
@@ -232,12 +241,16 @@ export function GameRoundView({
               showTextHints && (
                 // The hint row is held from the start on a phone, so the
                 // cover does not shrink as they arrive.
-                <div className="min-h-[2.875rem] sm:min-h-0">
-                  <HintPanel
-                    hints={round.hints ?? []}
-                    currentRound={round.currentRound}
-                    known={knownFromGuesses(round.guesses)}
-                  />
+                <div className="relative min-h-[2.875rem] sm:min-h-0">
+                  {idle ? (
+                    idleLine
+                  ) : (
+                    <HintPanel
+                      hints={round.hints ?? []}
+                      currentRound={round.currentRound}
+                      known={knownFromGuesses(round.guesses)}
+                    />
+                  )}
                 </div>
               )}
           </div>

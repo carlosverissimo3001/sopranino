@@ -204,7 +204,20 @@ export class GoogleAuthService {
       );
     }
 
-    return this.userRepository.linkGoogle(byEmail.id, googleUserId);
+    const account = await this.userRepository.linkGoogle(
+      byEmail.id,
+      googleUserId,
+    );
+
+    // An address nobody proved was just text someone typed at signup, and the
+    // owner proving it now is the first sign the account is theirs. Whoever
+    // made it may still be signed in, and would see everything the owner does
+    // from here on: their sessions go with the password linkGoogle cleared.
+    if (!byEmail.emailVerifiedAt) {
+      await this.sessionService.deleteSessionsForUser(byEmail.id);
+    }
+
+    return account;
   }
 
   /** A stale cookie is not an error here: it just means there is nothing to merge. */

@@ -87,6 +87,8 @@ describe('GameService', () => {
     findActiveSession: jest.fn(),
     findTodayDailySession: jest.fn(),
     createSession: jest.fn(),
+    createDailySession: jest.fn(),
+    findById: jest.fn(),
     markAsAbandoned: jest.fn(),
   };
 
@@ -113,7 +115,12 @@ describe('GameService', () => {
   };
   const mockPrismaService = {};
   const mockPoolService = { pickTrack: jest.fn() };
-  const mockDailyTrackService = { today: jest.fn() };
+  const mockDailyTrackService = { today: jest.fn(), trackForDay: jest.fn() };
+  const mockUserPreferencesService = {
+    get: jest.fn(),
+    getUserTimezone: jest.fn().mockResolvedValue('UTC'),
+    setTimezone: jest.fn(),
+  };
 
   const mockTrackGroupService = {
     requireById: jest.fn(),
@@ -181,10 +188,7 @@ describe('GameService', () => {
         { provide: AppLoggerService, useValue: new AppLoggerService() },
         {
           provide: UserPreferencesService,
-          useValue: {
-            get: jest.fn(),
-            getUserTimezone: jest.fn().mockResolvedValue('UTC'),
-          },
+          useValue: mockUserPreferencesService,
         },
         {
           provide: StreakService,
@@ -787,6 +791,117 @@ describe('GameService', () => {
         'group-eighties',
         { tier: FameTier.HARD },
       );
+    });
+  });
+
+  describe('the daily', () => {
+    // Monday evening in Los Angeles, already Tuesday in UTC: the case where
+    // the song used to come from one date and "played today" from another.
+    const MONDAY_EVENING_LA = new Date('2026-12-22T04:00:00Z');
+    const MONDAY = new Date('2026-12-21T00:00:00Z');
+    const dailyTrack = new TrackEntity({
+      id: 'daily-1',
+      name: 'Daily Song',
+      artistName: 'Artist',
+      allArtists: ['Artist'],
+      previewUrl: 'https://preview/daily-1.mp3',
+      lastScrapedAt: new Date(),
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    beforeEach(() => {
+      jest.useFakeTimers({ now: MONDAY_EVENING_LA, doNotFake: ['nextTick'] });
+      mockAuthService.getUserBySessionId.mockResolvedValue({
+        id: OWNER_USER_ID,
+      });
+      mockUserPreferencesService.getUserTimezone.mockResolvedValue(
+        'America/Los_Angeles',
+      );
+      mockGameSessionRepository.findTodayDailySession.mockResolvedValue(null);
+      mockDailyTrackService.trackForDay.mockResolvedValue(dailyTrack);
+      mockTrackService.resolvePreview.mockResolvedValue(dailyTrack.previewUrl);
+      mockGameSessionRepository.createDailySession.mockResolvedValue(
+        makeGameSession({
+          mode: GameMode.DAILY,
+          trackId: dailyTrack.id,
+          dailyDate: MONDAY,
+        }),
+      );
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+      mockUserPreferencesService.getUserTimezone.mockResolvedValue('UTC');
+    });
+
+    it("plays the song for the player's own date, not the one in UTC", async () => {
+      await service.startGame(OWNER_SESSION_ID, { mode: GameMode.DAILY });
+
+      expect(mockDailyTrackService.trackForDay).toHaveBeenCalledWith(MONDAY);
+      expect(mockGameSessionRepository.createDailySession).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: OWNER_USER_ID,
+          trackId: dailyTrack.id,
+          dailyDate: MONDAY,
+        }),
+      );
+    });
+
+    it('learns where the player is before choosing the date', async () => {
+      await service.startGame(OWNER_SESSION_ID, {
+        mode: GameMode.DAILY,
+        timezone: 'America/Los_Angeles',
+      });
+
+      expect(mockUserPreferencesService.setTimezone).toHaveBeenCalledWith(
+        OWNER_USER_ID,
+        'America/Los_Angeles',
+      );
+      const [saved] =
+        mockUserPreferencesService.setTimezone.mock.invocationCallOrder;
+      const [read] =
+        mockUserPreferencesService.getUserTimezone.mock.invocationCallOrder;
+      expect(saved).toBeLessThan(read);
+    });
+
+    it('hands back the daily already started instead of a second one', async () => {
+      mockGameSessionRepository.findTodayDailySession.mockResolvedValue(
+        makeGameSession({ mode: GameMode.DAILY, dailyDate: MONDAY }),
+      );
+      mockGameSessionRepository.findByIdWithTrack.mockResolvedValue({
+        ...makeGameSession({ mode: GameMode.DAILY, dailyDate: MONDAY }),
+        track: dailyTrack,
+      });
+
+      await service.startGame(OWNER_SESSION_ID, { mode: GameMode.DAILY });
+
+      expect(
+        mockGameSessionRepository.createDailySession,
+      ).not.toHaveBeenCalled();
+      expect(
+        mockGameSessionRepository.findTodayDailySession,
+      ).toHaveBeenCalledWith(OWNER_USER_ID, 'America/Los_Angeles');
+    });
+
+    it('shares the number of the date it played, even when it ended after midnight', async () => {
+      const mockTrackRepo = mockTrackRepository as { findById?: jest.Mock };
+      mockTrackRepo.findById = jest.fn().mockResolvedValue(dailyTrack);
+      mockGameSessionRepository.findById.mockResolvedValue(
+        makeGameSession({
+          mode: GameMode.DAILY,
+          status: GameStatus.WON,
+          dailyDate: MONDAY,
+          guesses: [],
+          // Finished on Tuesday in UTC.
+          completedAt: new Date('2026-12-22T09:00:00Z'),
+        }),
+      );
+
+      const share = await service.getShare(OWNER_SESSION_ID, GAME_ID);
+
+      expect(share.date).toBe('2026-12-21');
+      delete mockTrackRepo.findById;
     });
   });
 

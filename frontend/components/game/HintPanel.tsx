@@ -67,8 +67,10 @@ export function HintPanel({ hints, currentRound, known }: HintPanelProps) {
           className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-amber-400/40 bg-amber-400/10 px-2.5 py-1.5"
         >
           <Icon className="h-3.5 w-3.5 shrink-0 text-amber-300" />
-          <span className="whitespace-nowrap text-[13px] leading-snug text-amber-200/90">
-            <span className="text-amber-300/60">{label}: </span>
+          <span className="whitespace-nowrap text-[13px] leading-snug text-amber-200 dark:text-amber-200/90">
+            <span className="text-amber-300 dark:text-amber-300/60">
+              {label}:{' '}
+            </span>
             {value}
           </span>
         </span>
@@ -92,7 +94,7 @@ export function HintPanel({ hints, currentRound, known }: HintPanelProps) {
                 bg-fg/10 border border-fg/[0.15]
                 shadow-[0_0_8px_rgba(29,185,84,0.06)]"
             >
-              <Icon className="w-3.5 h-3.5 shrink-0 text-[#1DB954]" />
+              <Icon className="w-3.5 h-3.5 shrink-0 text-spotify-green" />
               {/* No nowrap: one pill can hold a whole list of genres, and a
                   pill wider than the screen cannot wrap onto the next line. */}
               <span className="min-w-0 whitespace-nowrap text-[13px] leading-snug text-fg/70 sm:whitespace-normal">

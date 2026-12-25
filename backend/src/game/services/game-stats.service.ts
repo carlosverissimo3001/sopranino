@@ -5,12 +5,18 @@ import { GameStatsDto } from '../dto/stats/game-stats.dto';
 import { GameStatsEntity } from '../entities/game-stats.entity';
 import { GAME_MAX_ROUNDS } from '../../consts';
 import { UserPreferencesService } from '../../user-preferences/services/user-preferences.service';
-import { nextDailyStreak, nextRun } from '../../streak/utils/daily-streak';
+import {
+  lastWinDay,
+  nextDailyStreak,
+  nextRun,
+} from '../../streak/utils/daily-streak';
 
 interface RecordFinishedGameParams {
   userId: string;
   lastGameRound: number;
   mode: GameMode;
+  /** The date whose song it was, for a daily. */
+  dailyDate?: Date | null;
 }
 
 /**
@@ -38,11 +44,15 @@ export class GameStatsService {
   }
 
   /**
-   * The daily row itself, for the freeze flows that need lastWinDate — the
-   * one field a DTO has no reason to carry.
+   * The daily row itself, for the freeze flows that need to know when the
+   * player last won — which a DTO has no reason to carry.
    */
   async getDailyStats(userId: string): Promise<GameStatsEntity> {
-    return this.gameStatsRepository.findByUserId(userId, GameMode.DAILY);
+    const [stats, lastSongWon] = await Promise.all([
+      this.gameStatsRepository.findByUserId(userId, GameMode.DAILY),
+      this.gameStatsRepository.findLastSongWon(userId),
+    ]);
+    return { ...stats, lastSongWon };
   }
 
   /**
@@ -50,10 +60,10 @@ export class GameStatsService {
    * Must run within a @Transactional() boundary so it participates in the same transaction.
    */
   async recordFinishedGame(params: RecordFinishedGameParams): Promise<void> {
-    const { userId, mode, lastGameRound } = params;
+    const { userId, mode, lastGameRound, dailyDate } = params;
 
     if (mode === GameMode.DAILY) {
-      return this.recordDaily(userId, lastGameRound);
+      return this.recordDaily(userId, lastGameRound, dailyDate);
     }
     if (mode === GameMode.ALL) {
       return this.recordFreePlay(userId, lastGameRound);
@@ -88,6 +98,7 @@ export class GameStatsService {
   private async recordDaily(
     userId: string,
     lastGameRound: number,
+    dailyDate?: Date | null,
   ): Promise<void> {
     const stats = await this.gameStatsRepository.upsert(userId, GameMode.DAILY);
     const won = lastGameRound < GAME_MAX_ROUNDS;
@@ -109,11 +120,16 @@ export class GameStatsService {
 
     const timezone = await this.userPreferencesService.getUserTimezone(userId);
     const now = new Date();
+    // Only songs before this one: the round being recorded may already be
+    // saved as won, and it is not the win before itself.
+    const lastSongWon = dailyDate
+      ? await this.gameStatsRepository.findLastSongWon(userId, dailyDate)
+      : undefined;
     const streak = nextDailyStreak({
       currentStreak: stats.currentStreak,
       timezone,
       now,
-      lastWin: stats.lastWinDate,
+      lastWin: lastWinDay({ ...stats, lastSongWon }, timezone),
     });
 
     await this.gameStatsRepository.update(

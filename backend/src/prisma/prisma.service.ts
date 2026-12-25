@@ -1,8 +1,9 @@
-import { Injectable, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
+import { Injectable, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
+import { AppLoggerService } from '../logger/logger.service';
 
 /**
  * Stated rather than left to pg, whose defaults are ten connections, an endless
@@ -20,13 +21,15 @@ const POOL_LIMITS = {
 
 @Injectable()
 export class PrismaService
-  extends PrismaClient
-  implements OnModuleInit, OnModuleDestroy
+  extends PrismaClient<Prisma.PrismaClientOptions, 'error'>
+  implements OnModuleInit
 {
   private pool: Pool;
-  private poolEnded = false;
 
-  constructor(private configService: ConfigService) {
+  constructor(
+    private configService: ConfigService,
+    appLogger: AppLoggerService,
+  ) {
     const connectionString = configService.get<string>('DATABASE_URL');
     if (!connectionString) {
       throw new Error('DATABASE_URL is not defined');
@@ -42,9 +45,13 @@ export class PrismaService
       adapter,
       log:
         process.env.NODE_ENV === 'development'
-          ? ['query', 'error', 'warn']
-          : ['error'],
+          ? ['query', 'warn', { emit: 'event', level: 'error' }]
+          : [{ emit: 'event', level: 'error' }],
     });
+
+    // Prisma would print these itself, with nothing to say whose they are.
+    const logger = appLogger.child(PrismaService.name);
+    this.$on('error', (event) => logger.error(event.message));
 
     this.pool = pool;
   }
@@ -53,11 +60,24 @@ export class PrismaService
     await this.$connect();
   }
 
-  async onModuleDestroy() {
+  /**
+   * One round trip on the pool the app itself uses, so a pool with nothing left
+   * to give counts as down. A connection that does not answer in time is thrown
+   * away rather than handed back.
+   */
+  async ping(timeoutMs: number): Promise<void> {
+    // `pg` takes the timeout per query, but its types do not list it, and only
+    // a variable gets past the check for unknown keys.
+    const query = { text: 'SELECT 1', query_timeout: timeoutMs };
+    await this.pool.query(query);
+  }
+
+  /**
+   * Called by AppModule once nothing is left that could query. Not a destroy
+   * hook: Nest runs those while requests are still being served.
+   */
+  async close(): Promise<void> {
     await this.$disconnect();
-    if (!this.poolEnded) {
-      this.poolEnded = true;
-      await this.pool.end();
-    }
+    await this.pool.end();
   }
 }

@@ -20,7 +20,7 @@ function StandingsItemBase({
       className={`flex items-center gap-3 rounded-xl border px-3 py-2 ${
         isCurrentUser
           ? 'border-[#1DB954]/30 bg-[#1DB954]/[0.07]'
-          : 'border-fg/[0.08] bg-[#101010]'
+          : 'border-fg/[0.08] bg-fg/[0.03] dark:bg-[#101010]'
       }`}
     >
       <span className="w-6 shrink-0 text-center text-xs font-bold tabular-nums text-fg/35">
@@ -50,14 +50,14 @@ function StandingsItemBase({
       </p>
 
       {isCurrentUser && (
-        <span className="shrink-0 text-[9px] font-bold uppercase tracking-wider text-[#1DB954]">
+        <span className="shrink-0 text-[9px] font-bold uppercase tracking-wider text-spotify-green">
           You
         </span>
       )}
 
       <span
         className={`shrink-0 text-sm font-black tabular-nums ${
-          isCurrentUser ? 'text-[#1DB954]' : 'text-fg/70'
+          isCurrentUser ? 'text-spotify-green' : 'text-fg/70'
         }`}
       >
         {player.totalScore}

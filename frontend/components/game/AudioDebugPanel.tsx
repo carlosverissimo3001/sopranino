@@ -44,7 +44,7 @@ export function AudioDebugPanel() {
 
   return (
     <div
-      className="fixed inset-x-0 bottom-0 z-[9999] max-h-[45vh] overflow-auto bg-black/90 p-2 font-mono text-[10px] leading-tight text-green-300"
+      className="dark fixed inset-x-0 bottom-0 z-[9999] max-h-[45vh] overflow-auto bg-black/90 p-2 font-mono text-[10px] leading-tight text-green-300"
       style={{ WebkitOverflowScrolling: 'touch' }}
     >
       <div className="mb-1 text-yellow-300">{live}</div>

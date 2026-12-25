@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PlaylistSource } from '@prisma/client';
+import { isDeezerAnswer } from '../../../deezer/deezer-api.service';
 import { DeezerClient } from './client';
 import { DeezerMembersService } from './members.service';
 import type { SetMemberDto } from '../../../track-group/dto/set-member.dto';
@@ -51,7 +52,7 @@ export class DeezerProvider implements PlaylistProvider {
   async info(externalId: string): Promise<PlaylistInfo> {
     const result = await this.deezer.playlist(externalId);
     if (!result.ok) {
-      if (result.code === undefined) {
+      if (!isDeezerAnswer(result)) {
         throw new Error(`Deezer did not answer for playlist ${externalId}`);
       }
       throw new PlaylistUnavailableError(externalId);
@@ -71,7 +72,7 @@ export class DeezerProvider implements PlaylistProvider {
   async members(externalId: string, max: number): Promise<SetMemberDto[]> {
     const tracks = await this.deezer.playlistTracks(externalId, max);
     if (!tracks.ok) {
-      if (tracks.code === undefined) {
+      if (!isDeezerAnswer(tracks)) {
         throw new Error(`Deezer did not answer for playlist ${externalId}`);
       }
       throw new PlaylistUnavailableError(externalId);

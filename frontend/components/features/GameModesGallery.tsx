@@ -126,7 +126,7 @@ function SpeedrunCardContent() {
     >
       <div className="flex flex-col gap-1 sm:gap-2 mb-4">
         <div className="space-y-0.5">
-          <h2 className="font-black tracking-tighter text-orange-600 dark:text-orange-500 text-xl sm:text-2xl leading-tight">
+          <h2 className="font-black tracking-tighter text-orange-700 dark:text-orange-500 text-xl sm:text-2xl leading-tight">
             Speedrun
           </h2>
           <p className="text-fg/50 text-xs sm:text-sm tracking-tight">

@@ -1,6 +1,7 @@
 import { Test } from '@nestjs/testing';
 import { RedisService } from '@redis/redis.service';
 import { AppLoggerService } from '../../logger/logger.service';
+import { DeezerApiService } from '../../deezer/deezer-api.service';
 import { SearchService } from './search.service';
 import { SEARCH_CACHE_TTL_SECONDS } from '../consts';
 
@@ -23,17 +24,22 @@ function searchResponse(data: unknown[]) {
 
 describe('SearchService', () => {
   let service: SearchService;
-  let redis: { get: jest.Mock; set: jest.Mock };
+  let redis: { get: jest.Mock; set: jest.Mock; takeSlot: jest.Mock };
   let fetchMock: jest.Mock;
 
   beforeEach(async () => {
-    redis = { get: jest.fn().mockResolvedValue(null), set: jest.fn() };
+    redis = {
+      get: jest.fn().mockResolvedValue(null),
+      set: jest.fn(),
+      takeSlot: jest.fn().mockResolvedValue(0),
+    };
     fetchMock = jest.fn();
     global.fetch = fetchMock as unknown as typeof fetch;
 
     const moduleRef = await Test.createTestingModule({
       providers: [
         SearchService,
+        DeezerApiService,
         { provide: RedisService, useValue: redis },
         {
           provide: AppLoggerService,
@@ -89,7 +95,7 @@ describe('SearchService', () => {
     await expect(service.searchTracks('umbrella')).resolves.toHaveLength(1);
   });
 
-  it("treats Deezer's 200-with-error-body as no results", async () => {
+  it('answers with nothing when Deezer is throttling, and does not cache it', async () => {
     fetchMock.mockResolvedValue({
       ok: true,
       json: async () => ({
@@ -98,12 +104,14 @@ describe('SearchService', () => {
     });
 
     await expect(service.searchTracks('umbrella')).resolves.toEqual([]);
+    expect(redis.set).not.toHaveBeenCalled();
   });
 
   it('returns nothing rather than throwing when Deezer is unreachable', async () => {
     fetchMock.mockRejectedValue(new Error('ECONNRESET'));
 
     await expect(service.searchTracks('umbrella')).resolves.toEqual([]);
+    expect(redis.set).not.toHaveBeenCalled();
   });
 
   it('ignores malformed hits', async () => {

@@ -245,7 +245,7 @@ export function StreakQuestionsAdmin() {
                 className={`p-4 rounded-xl border ${
                   q.isActive
                     ? 'border-fg/10 bg-fg/5'
-                    : 'border-fg/5 bg-fg/2 opacity-50'
+                    : 'border-fg/5 bg-fg/[0.02] opacity-50'
                 }`}
               >
                 <div className="flex items-start justify-between gap-3">
@@ -275,7 +275,7 @@ export function StreakQuestionsAdmin() {
                         {q.category}
                       </span>
                       {!q.isActive && (
-                        <span className="text-xs text-red-400/80 bg-red-400/10 px-2 py-0.5 rounded">
+                        <span className="text-xs text-red-400 dark:text-red-400/80 bg-red-400/10 px-2 py-0.5 rounded">
                           Inactive
                         </span>
                       )}
@@ -295,7 +295,7 @@ export function StreakQuestionsAdmin() {
                         variant="ghost"
                         size="icon"
                         onClick={() => handleDelete(q.id)}
-                        className="text-red-400/70 hover:text-red-400"
+                        className="text-red-400 dark:text-red-400/70 dark:hover:text-red-400"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </Button>

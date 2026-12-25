@@ -1,18 +1,18 @@
 import { AuthService } from '@auth/services/auth.service';
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '@prisma/prisma.service';
+import { MAX_FREEZES } from '../../consts';
 import { CreateStreakQuestionDto } from '../dto/create-streak-question.dto';
 import { QuizNextResponseDto } from '../dto/quiz-question.dto';
 import { QuizResultDto } from '../dto/quiz-result.dto';
 import { StreakQuestionDto } from '../dto/streak-question.dto';
 import { UpdateStreakQuestionDto } from '../dto/update-streak-question.dto';
 import { StreakQuizRepository } from '../repositories/streak-quiz.repository';
-
-const MAX_FREEZES = 5;
 
 @Injectable()
 export class StreakQuizService {
@@ -65,42 +65,55 @@ export class StreakQuizService {
     const user = await this.authService.getUserBySessionId(sessionId);
 
     const question = await this.quizRepository.findById(questionId);
-    if (!question) {
-      throw new NotFoundException('Question not found');
+    if (!question?.isActive) {
+      throw new NotFoundException('That question is no longer available');
     }
 
     const correct = answerIndex === question.correctAnswerIndex;
-    let freezeEarned = false;
+    const withFreeze = correct
+      ? await this.recordAnswer(user.id, questionId, { grantFreeze: true })
+      : null;
+    // A wrong answer uses the question up too, since the reply gives the right
+    // one away. So does a right answer from a player already at the maximum.
+    const recorded =
+      withFreeze ?? (await this.recordAnswer(user.id, questionId));
 
-    if (correct) {
-      if (user.streakFreezes < MAX_FREEZES) {
-        await this.prisma.user.update({
-          where: { id: user.id },
-          data: {
-            streakFreezes: { increment: 1 },
-            answeredQuestionIds: { push: questionId },
-          },
-        });
-        freezeEarned = true;
-      } else {
-        // At max, still mark as answered so it doesn't reappear
-        await this.prisma.user.update({
-          where: { id: user.id },
-          data: {
-            answeredQuestionIds: { push: questionId },
-          },
-        });
-      }
+    if (!recorded) {
+      throw new ConflictException('You have already answered that question');
     }
 
     return {
       correct,
-      freezeEarned,
-      freezesAvailable: freezeEarned
-        ? user.streakFreezes + 1
-        : user.streakFreezes,
+      freezeEarned: withFreeze !== null,
+      freezesAvailable: recorded.streakFreezes,
       correctAnswerIndex: question.correctAnswerIndex,
     };
+  }
+
+  /**
+   * Marks the question answered. Null means nothing was written: it already
+   * was, or a freeze was asked for and the player is full. Both conditions sit
+   * in the update itself, because answers sent at the same time would all pass
+   * a check made beforehand.
+   */
+  private async recordAnswer(
+    userId: string,
+    questionId: string,
+    { grantFreeze = false } = {},
+  ): Promise<{ streakFreezes: number } | null> {
+    const [updated] = await this.prisma.user.updateManyAndReturn({
+      where: {
+        id: userId,
+        NOT: { answeredQuestionIds: { has: questionId } },
+        ...(grantFreeze && { streakFreezes: { lt: MAX_FREEZES } }),
+      },
+      data: {
+        answeredQuestionIds: { push: questionId },
+        ...(grantFreeze && { streakFreezes: { increment: 1 } }),
+      },
+      select: { streakFreezes: true },
+    });
+    return updated ?? null;
   }
 
   // --- Admin methods ---

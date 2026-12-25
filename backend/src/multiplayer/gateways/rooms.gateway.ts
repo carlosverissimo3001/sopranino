@@ -1,6 +1,7 @@
 import {
   Inject,
   Logger,
+  OnApplicationShutdown,
   OnModuleDestroy,
   OnModuleInit,
   forwardRef,
@@ -33,6 +34,7 @@ import {
   LOBBY_ROOM,
   ROOM_HOST_GONE_GRACE_MS,
   ROOM_PLAYER_GONE_GRACE_MS,
+  ROOM_PRESENCE_STALE_MS,
   ROOM_SWEEP_INTERVAL_MS,
   SCOREBOARD_BROADCAST_DEBOUNCE_MS,
   SESSION_COOKIE_NAME,
@@ -52,7 +54,8 @@ export class RoomsGateway
     OnGatewayConnection,
     OnGatewayDisconnect,
     OnModuleInit,
-    OnModuleDestroy
+    OnModuleDestroy,
+    OnApplicationShutdown
 {
   @WebSocketServer()
   server: Server;
@@ -76,6 +79,9 @@ export class RoomsGateway
    * costs one redundant emit, never a missed one.
    */
   private readonly lastBroadcast = new Map<string, string>();
+
+  /** Disconnects still being recorded, which a shutdown has to wait for. */
+  private readonly departures = new Set<Promise<void>>();
 
   constructor(
     private readonly sessionService: SessionService,
@@ -119,6 +125,15 @@ export class RoomsGateway
     }
   }
 
+  /**
+   * Closing the server disconnects everyone at once, and nothing waits for the
+   * handlers. Each writes the grace that keeps a player's seat until they
+   * reconnect to the next instance, so Redis has to outlive them.
+   */
+  async onApplicationShutdown(): Promise<void> {
+    await Promise.allSettled(this.departures);
+  }
+
   async handleConnection(client: Socket): Promise<void> {
     try {
       const cookieHeader = client.handshake.headers.cookie;
@@ -156,42 +171,102 @@ export class RoomsGateway
   }
 
   async handleDisconnect(client: Socket): Promise<void> {
+    const departure = this.recordDeparture(client);
+    this.departures.add(departure);
+    try {
+      await departure;
+    } finally {
+      this.departures.delete(departure);
+    }
+  }
+
+  private async recordDeparture(client: Socket): Promise<void> {
     const userId = client.data.userId as string | undefined;
     const roomIds = (client.data.roomIds as Set<string>) ?? new Set<string>();
 
     if (userId) {
       for (const roomId of roomIds) {
-        await this.presence.leave(roomId, userId);
-        await this.emitPresenceUpdate(roomId);
-
-        // A refresh looks exactly like this, so the seat is only forfeit once
-        // enough time has passed that it cannot have been one.
-        await this.presence.startPlayerGrace(
-          roomId,
-          userId,
-          Date.now() + ROOM_PLAYER_GONE_GRACE_MS,
-        );
-
-        try {
-          const room = await this.roomRepository.findById(roomId);
-          if (
-            room &&
-            room.hostId === userId &&
-            (room.status === 'WAITING' || room.status === 'PLAYING')
-          ) {
-            // A grace period, so a refresh does not read as the host leaving.
-            await this.presence.startHostGrace(
-              roomId,
-              Date.now() + ROOM_HOST_GONE_GRACE_MS,
-            );
-          }
-        } catch {
-          /* room may already be deleted */
-        }
+        await this.socketGone(client, roomId, userId);
       }
     }
 
     this.logger.debug(`Client disconnected: ${client.id}`);
+  }
+
+  private async socketGone(
+    client: Socket,
+    roomId: string,
+    userId: string,
+  ): Promise<void> {
+    const lastSeen = await this.presence.leave(roomId, userId, client.id);
+    await this.emitPresenceUpdate(roomId);
+
+    // Another socket still counts them in, but it may be one that died with its
+    // instance and will never disconnect. So the countdown runs from when that
+    // one would lapse; a socket that is really there cancels it by heartbeat.
+    const goneFrom =
+      lastSeen === undefined ? Date.now() : lastSeen + ROOM_PRESENCE_STALE_MS;
+
+    // A refresh looks exactly like this, so the seat is only forfeit once
+    // enough time has passed that it cannot have been one.
+    await this.presence.startPlayerGrace(
+      roomId,
+      userId,
+      goneFrom + ROOM_PLAYER_GONE_GRACE_MS,
+    );
+
+    try {
+      const room = await this.roomRepository.findById(roomId);
+      if (
+        room &&
+        room.hostId === userId &&
+        (room.status === 'WAITING' || room.status === 'PLAYING')
+      ) {
+        // A grace period, so a refresh does not read as the host leaving.
+        await this.presence.startHostGrace(
+          roomId,
+          goneFrom + ROOM_HOST_GONE_GRACE_MS,
+        );
+      }
+    } catch {
+      /* room may already be deleted */
+    }
+  }
+
+  /** False when the socket closed meanwhile, so it must not count as here. */
+  private async markPresent(
+    client: Socket,
+    roomId: string,
+    userId: string,
+  ): Promise<boolean> {
+    await this.presence.join(roomId, userId, client.id);
+    if (client.connected) {
+      return true;
+    }
+
+    // Its disconnect may have been handled before this entry was written, and
+    // there will not be another one to take it back out.
+    await this.socketGone(client, roomId, userId);
+    return false;
+  }
+
+  /** Takes back a host-disconnect countdown, or the announcement it led to. */
+  private async hostIsBack(roomId: string, userId: string): Promise<void> {
+    const room = await this.roomRepository.findById(roomId);
+    if (room?.hostId !== userId) {
+      return;
+    }
+
+    // Either the countdown is still running, or it already fired and the room
+    // is sitting on a "host disconnected" it needs taking back.
+    const wasPending = await this.presence.cancelHostGrace(roomId);
+    const wasAnnounced = await this.presence.clearHostAnnounced(roomId);
+    if (wasPending || wasAnnounced) {
+      this.server.to(roomId).emit('hostReconnected', { roomId });
+      this.logger.debug(
+        `Host reconnected, cancelled disconnect timer for room ${roomId}`,
+      );
+    }
   }
 
   @SubscribeMessage('joinRoom')
@@ -220,28 +295,12 @@ export class RoomsGateway
     }
     (client.data.roomIds as Set<string>).add(payload.roomId);
 
-    await this.presence.join(payload.roomId, userId);
+    if (!(await this.markPresent(client, payload.roomId, userId))) {
+      return;
+    }
     await this.presence.cancelPlayerGrace(payload.roomId, userId);
     await this.emitPresenceUpdate(payload.roomId);
-
-    // Cancel a pending host-disconnect countdown if the host is reconnecting
-    const room = await this.roomRepository.findById(payload.roomId);
-    if (room && room.hostId === userId) {
-      // Either the countdown is still running, or it already fired and the room
-      // is sitting on a "host disconnected" it needs taking back.
-      const wasPending = await this.presence.cancelHostGrace(payload.roomId);
-      const wasAnnounced = await this.presence.clearHostAnnounced(
-        payload.roomId,
-      );
-      if (wasPending || wasAnnounced) {
-        this.server
-          .to(payload.roomId)
-          .emit('hostReconnected', { roomId: payload.roomId });
-        this.logger.debug(
-          `Host reconnected, cancelled disconnect timer for room ${payload.roomId}`,
-        );
-      }
-    }
+    await this.hostIsBack(payload.roomId, userId);
 
     if (this.chatEnabled) {
       client.emit('messageHistory', {
@@ -269,7 +328,7 @@ export class RoomsGateway
     const userId = client.data.userId as string | undefined;
     if (userId) {
       (client.data.roomIds as Set<string> | undefined)?.delete(payload.roomId);
-      await this.presence.leave(payload.roomId, userId);
+      await this.presence.leave(payload.roomId, userId, client.id);
       await this.emitPresenceUpdate(payload.roomId);
     }
 
@@ -277,9 +336,10 @@ export class RoomsGateway
   }
 
   /**
-   * Keeps the member entry fresh. Without it the heartbeat lapses and the room
-   * drops them, which is what should happen to a dead instance members and not
-   * to a live one.
+   * Keeps the socket's entry fresh. Without it the heartbeat lapses and the
+   * room drops them, which is what should happen to a dead instance members and
+   * not to a live one. It also proves the player is here, so a countdown started
+   * by another of their sockets closing is called off.
    */
   @SubscribeMessage('heartbeat')
   async handleHeartbeat(@ConnectedSocket() client: Socket): Promise<void> {
@@ -290,7 +350,19 @@ export class RoomsGateway
     }
 
     for (const roomId of roomIds) {
-      await this.presence.join(roomId, userId);
+      // A tab left open after the player gave up their seat in another one must
+      // not put them back in the room.
+      if (!(await this.roomRepository.findPlayerInRoom(roomId, userId))) {
+        continue;
+      }
+      if (!(await this.markPresent(client, roomId, userId))) {
+        return;
+      }
+      // Every disconnect starts the seat countdown along with the host's, so
+      // without one pending there is no need to look the host up.
+      if (await this.presence.cancelPlayerGrace(roomId, userId)) {
+        await this.hostIsBack(roomId, userId);
+      }
       // A member lost with their instance produces no disconnect event, so the
       // survivors only learn they are gone when someone next reads presence.
       await this.emitPresenceUpdate(roomId, { onlyIfChanged: true });
@@ -301,6 +373,10 @@ export class RoomsGateway
     try {
       const roomIds = await this.presence.claimLapsedHostGraces();
       for (const roomId of roomIds) {
+        const room = await this.roomRepository.findById(roomId);
+        if (room && (await this.isOnline(roomId, room.hostId))) {
+          continue;
+        }
         await this.presence.markHostAnnounced(roomId);
         this.server.to(roomId).emit('hostDisconnected', { roomId });
         this.logger.debug(`Host disconnect emitted for room ${roomId}`);
@@ -315,6 +391,11 @@ export class RoomsGateway
     try {
       const seats = await this.presence.claimForfeitedSeats();
       for (const { roomId, userId } of seats) {
+        // They came back just as the countdown was being written, too soon to
+        // have cancelled it.
+        if (await this.isOnline(roomId, userId)) {
+          continue;
+        }
         await this.roomService.releaseSeat(roomId, userId);
         this.logger.debug(`Released seat of ${userId} in room ${roomId}`);
       }
@@ -324,6 +405,10 @@ export class RoomsGateway
         err instanceof Error ? err.stack : String(err),
       );
     }
+  }
+
+  private async isOnline(roomId: string, userId: string): Promise<boolean> {
+    return (await this.presence.onlineUserIds(roomId)).includes(userId);
   }
 
   private async emitPresenceUpdate(
@@ -361,6 +446,12 @@ export class RoomsGateway
         err instanceof Error ? err.stack : String(err),
       );
     }
+  }
+
+  /** They gave up their seat, so none of their open tabs counts them in. */
+  async playerLeft(roomId: string, userId: string): Promise<void> {
+    await this.presence.remove(roomId, userId);
+    await this.emitPresenceUpdate(roomId);
   }
 
   /** Tells one player they are out, so their tab can act on it. */

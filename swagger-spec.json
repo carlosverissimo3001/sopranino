@@ -3547,6 +3547,11 @@
               "MULTIPLAYER",
               "GAUNTLET"
             ]
+          },
+          "timezone": {
+            "type": "string",
+            "description": "The player's IANA timezone. A daily is the song of the date there.",
+            "example": "America/New_York"
           }
         },
         "required": [
@@ -4278,10 +4283,6 @@
           "freezeCost": {
             "type": "number",
             "description": "Number of freezes needed to bridge the gap"
-          },
-          "isTrusted": {
-            "type": "boolean",
-            "description": "Whether the user is trusted (can earn freezes)"
           }
         },
         "required": [
@@ -4292,8 +4293,7 @@
           "canSaveStreak",
           "gapDays",
           "freezesAvailable",
-          "freezeCost",
-          "isTrusted"
+          "freezeCost"
         ]
       },
       "QuizQuestionDto": {

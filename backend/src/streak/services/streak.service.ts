@@ -1,9 +1,16 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+} from '@nestjs/common';
 import { PrismaService } from '@prisma/prisma.service';
+import { Transactional } from '@transaction/transactional.decorator';
 import { AuthService } from '@auth/services/auth.service';
 import { GameMode, StreakFreezeUsage } from '@prisma/client';
+import { GameStatsEntity } from '../../game/entities/game-stats.entity';
 import { GameStatsService } from '../../game/services/game-stats.service';
 import { UserPreferencesService } from '../../user-preferences/services/user-preferences.service';
+import { lastWinDay } from '../utils/daily-streak';
 import { StreakStatusDto } from '../dto/streak-status.dto';
 import {
   startOfDay,
@@ -28,9 +35,7 @@ export class StreakService {
 
     const timezone = await this.userPreferencesService.getUserTimezone(user.id);
     const today = startOfDay(new TZDate(new Date(), timezone));
-    const lastWin = stats.lastWinDate
-      ? startOfDay(new TZDate(stats.lastWinDate, timezone))
-      : null;
+    const lastWin = lastWinDay(stats, timezone);
 
     let playedToday = false;
     let gapDays = 0;
@@ -39,7 +44,7 @@ export class StreakService {
     if (lastWin) {
       const daysDiff = differenceInCalendarDays(today, lastWin);
 
-      if (daysDiff === 0) {
+      if (daysDiff <= 0) {
         playedToday = true;
       } else if (daysDiff === 1) {
         // Won yesterday, streak continues if they win today
@@ -51,8 +56,7 @@ export class StreakService {
       }
     }
 
-    const canSaveStreak =
-      streakAtRisk && user.isTrusted && user.streakFreezes >= gapDays;
+    const canSaveStreak = streakAtRisk && user.streakFreezes >= gapDays;
 
     return {
       currentStreak: stats.currentStreak,
@@ -63,7 +67,6 @@ export class StreakService {
       gapDays,
       freezesAvailable: user.streakFreezes,
       freezeCost: gapDays,
-      isTrusted: user.isTrusted,
     };
   }
 
@@ -90,16 +93,13 @@ export class StreakService {
   }
 
   async useFreeze(sessionId: string): Promise<StreakStatusDto> {
-    // Note: Controller already validates user is trusted via TrustedUserGuard
     const user = await this.authService.getUserBySessionId(sessionId);
 
     const stats = await this.gameStatsService.getDailyStats(user.id);
 
     const timezone = await this.userPreferencesService.getUserTimezone(user.id);
     const today = startOfDay(new TZDate(new Date(), timezone));
-    const lastWin = stats.lastWinDate
-      ? startOfDay(new TZDate(stats.lastWinDate, timezone))
-      : null;
+    const lastWin = lastWinDay(stats, timezone);
 
     if (!lastWin || stats.currentStreak === 0) {
       throw new BadRequestException('No streak to save');
@@ -122,31 +122,66 @@ export class StreakService {
     const newStreak = stats.currentStreak + gapDays;
     const newBest = Math.max(stats.bestStreak, newStreak);
 
-    await this.prisma.$transaction([
-      this.prisma.user.update({
-        where: { id: user.id },
-        data: { streakFreezes: { decrement: gapDays } },
-      }),
-      this.prisma.stats.update({
-        where: { userId_mode: { userId: user.id, mode: GameMode.DAILY } },
-        data: {
-          lastWinDate: yesterday,
-          currentStreak: newStreak,
-          bestStreak: newBest,
-        },
-      }),
-      this.prisma.streakFreezeUsage.create({
-        data: {
-          userId: user.id,
-          freezesUsed: gapDays,
-          gapDays,
-          streakAtTime: stats.currentStreak,
-          coveredFrom: addDays(lastWin, 1),
-          coveredTo: yesterday,
-        },
-      }),
-    ]);
+    await this.spendFreezes(user.id, gapDays, stats, {
+      lastWinDate: yesterday,
+      currentStreak: newStreak,
+      bestStreak: newBest,
+      coveredFrom: addDays(lastWin, 1),
+    });
 
     return this.getStreakStatus(sessionId);
+  }
+
+  /**
+   * Moves the streak and pays for it, together or not at all. Two requests can
+   * both have read the same gap, so the streak only moves if it is still where
+   * it was read. The balance alone would not stop the second: a player holding
+   * enough for both would pay twice for one gap.
+   */
+  @Transactional()
+  private async spendFreezes(
+    userId: string,
+    gapDays: number,
+    before: GameStatsEntity,
+    after: {
+      lastWinDate: Date;
+      currentStreak: number;
+      bestStreak: number;
+      coveredFrom: Date;
+    },
+  ): Promise<void> {
+    const { coveredFrom, ...streak } = after;
+
+    const moved = await this.prisma.stats.updateMany({
+      where: {
+        userId,
+        mode: GameMode.DAILY,
+        lastWinDate: before.lastWinDate ?? null,
+        currentStreak: before.currentStreak,
+      },
+      data: streak,
+    });
+    if (moved.count === 0) {
+      throw new ConflictException('Your streak has already been updated');
+    }
+
+    const paid = await this.prisma.user.updateMany({
+      where: { id: userId, streakFreezes: { gte: gapDays } },
+      data: { streakFreezes: { decrement: gapDays } },
+    });
+    if (paid.count === 0) {
+      throw new BadRequestException('Not enough freezes');
+    }
+
+    await this.prisma.streakFreezeUsage.create({
+      data: {
+        userId,
+        freezesUsed: gapDays,
+        gapDays,
+        streakAtTime: before.currentStreak,
+        coveredFrom,
+        coveredTo: streak.lastWinDate,
+      },
+    });
   }
 }

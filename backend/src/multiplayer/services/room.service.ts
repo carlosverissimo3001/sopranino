@@ -334,6 +334,7 @@ export class RoomService {
 
     // Otherwise just remove the player
     await this.roomRepository.removePlayer(roomId, userId);
+    await this.roomsGateway.playerLeft(roomId, userId);
     const updated = await this.findRoomOrThrow(roomId);
     this.roomsGateway.emitRoomUpdate(roomId, RoomDto.fromEntity(updated));
   }

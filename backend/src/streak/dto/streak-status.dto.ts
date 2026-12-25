@@ -30,9 +30,4 @@ export class StreakStatusDto {
     description: 'Number of freezes needed to bridge the gap',
   })
   freezeCost: number;
-
-  @ApiProperty({
-    description: 'Whether the user is trusted (can earn freezes)',
-  })
-  isTrusted: boolean;
 }

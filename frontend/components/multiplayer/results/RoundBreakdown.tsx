@@ -106,7 +106,7 @@ function RoundBreakdownBase({ rounds }: RoundBreakdownProps) {
                             >
                               {player.won ? (
                                 <Check
-                                  className="h-2.5 w-2.5 text-[#1DB954]"
+                                  className="h-2.5 w-2.5 text-spotify-green"
                                   strokeWidth={3}
                                 />
                               ) : (
@@ -124,7 +124,7 @@ function RoundBreakdownBase({ rounds }: RoundBreakdownProps) {
                             </span>
                             <span
                               className={`shrink-0 text-[11px] font-bold tabular-nums ${
-                                player.won ? 'text-[#1DB954]' : 'text-fg/40'
+                                player.won ? 'text-spotify-green' : 'text-fg/40'
                               }`}
                             >
                               +{player.score}

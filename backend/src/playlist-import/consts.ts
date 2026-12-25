@@ -20,8 +20,3 @@ export const IMPORT_READ_TIMEOUT_MS = 5 * 60 * 1000;
 
 export const importSlug = (source: string, externalId: string) =>
   `${source.toLowerCase().replace(/_/g, '-')}-${externalId}`;
-
-/** DEEZER */
-export const DEEZER_API = 'https://api.deezer.com';
-export const DEEZER_PACE_MS = 120;
-export const DEEZER_QUOTA_ERROR = 4;

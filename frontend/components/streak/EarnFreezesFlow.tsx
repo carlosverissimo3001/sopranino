@@ -4,6 +4,7 @@ import { useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Snowflake, Check, X, ArrowLeft } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { queryKeys } from '@/lib/queryKeys';
 import { useStreakQuizNext } from '@/hooks/streak/useStreakQuizNext';
@@ -29,11 +30,22 @@ export function EarnFreezesFlow({
     freezeEarned: boolean;
   } | null>(null);
 
-  const { data: quizData, isLoading } = useStreakQuizNext({
+  const {
+    data: quizData,
+    isLoading,
+    isFetching,
+  } = useStreakQuizNext({
     enabled: freezeCount < MAX_FREEZES,
   });
 
   const answerMutation = useStreakQuizAnswer();
+
+  const handleNext = useCallback(() => {
+    setSelectedAnswer(null);
+    setLastResult(null);
+    // Invalidate to re-fetch — backend tracks answered questions server-side
+    void queryClient.invalidateQueries({ queryKey: queryKeys.streak.quiz });
+  }, [queryClient]);
 
   const handleSubmit = useCallback(() => {
     if (selectedAnswer === null || !quizData?.question) return;
@@ -47,16 +59,15 @@ export function EarnFreezesFlow({
             setFreezeCount(result.freezesAvailable);
           }
         },
+        // Answered in another tab or retired since: either way this question
+        // is spent, and staying on it would leave Submit failing for good.
+        onError: (error) => {
+          toast.error(error.message || 'Failed to submit answer');
+          handleNext();
+        },
       },
     );
-  }, [selectedAnswer, quizData, answerMutation]);
-
-  const handleNext = useCallback(() => {
-    setSelectedAnswer(null);
-    setLastResult(null);
-    // Invalidate to re-fetch — backend tracks answered questions server-side
-    void queryClient.invalidateQueries({ queryKey: queryKeys.streak.quiz });
-  }, [queryClient]);
+  }, [selectedAnswer, quizData, answerMutation, handleNext]);
 
   // Freeze slots visualization
   const slots = Array.from({ length: MAX_FREEZES }, (_, i) => i < freezeCount);
@@ -87,7 +98,7 @@ export function EarnFreezesFlow({
           <h3 className="text-lg font-bold text-fg">
             {freezeCount >= MAX_FREEZES
               ? 'All slots filled!'
-              : 'No more questions!'}
+              : 'No more questions for now'}
           </h3>
           <p className="text-fg/60 text-sm mt-1">
             You have {freezeCount} {freezeCount === 1 ? 'freeze' : 'freezes'}{' '}
@@ -162,7 +173,7 @@ export function EarnFreezesFlow({
               } else if (idx === selectedAnswer && !lastResult.correct) {
                 optionStyle = 'border-red-400/60 bg-red-400/10';
               } else {
-                optionStyle = 'border-fg/10 bg-fg/3 opacity-50';
+                optionStyle = 'border-fg/10 bg-fg/[0.03] opacity-50';
               }
             } else if (selectedAnswer === idx) {
               optionStyle = 'border-spotify-green/60 bg-spotify-green/10';
@@ -173,7 +184,7 @@ export function EarnFreezesFlow({
                 key={idx}
                 layout
                 onClick={() => !lastResult && setSelectedAnswer(idx)}
-                disabled={!!lastResult}
+                disabled={!!lastResult || isFetching}
                 className={`w-full p-3.5 rounded-xl border text-left transition-colors text-sm ${optionStyle}`}
               >
                 <span className="flex items-center gap-3">
@@ -198,14 +209,19 @@ export function EarnFreezesFlow({
 
       {/* Action button */}
       {!lastResult ? (
-        <Button
-          variant="spotify"
-          className="w-full"
-          onClick={handleSubmit}
-          disabled={selectedAnswer === null || answerMutation.isPending}
-        >
-          {answerMutation.isPending ? 'Checking...' : 'Submit'}
-        </Button>
+        <div className="space-y-3">
+          <Button
+            variant="spotify"
+            className="w-full"
+            onClick={handleSubmit}
+            disabled={selectedAnswer === null || answerMutation.isPending}
+          >
+            {answerMutation.isPending ? 'Checking...' : 'Submit'}
+          </Button>
+          <p className="text-center text-xs text-fg/50">
+            You get one try at each question.
+          </p>
+        </div>
       ) : (
         <div className="space-y-3">
           <motion.div
