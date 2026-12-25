@@ -115,6 +115,29 @@ export class AuthController {
     res.redirect(authUrl);
   }
 
+  @Get('spotify/link')
+  @ApiOperation({ summary: 'Start linking Spotify to the signed-in account' })
+  @ApiCookieAuth()
+  @ApiResponse({ status: 302, description: 'Redirects to Spotify' })
+  async spotifyLink(@Req() req: Request, @Res() res: Response) {
+    const sessionId = req.cookies?.[SESSION_COOKIE_NAME] as string | undefined;
+
+    let started: { authUrl: string; state: string };
+    try {
+      started = await this.authService.startSpotifyLink(sessionId);
+    } catch {
+      // A plain navigation, so a redirect the app can explain, not a 401 page.
+      return res.redirect(buildErrorRedirect(this.frontendUrl, AUTH_FAILED));
+    }
+
+    res.cookie(
+      OAUTH_STATE_COOKIE_NAME,
+      started.state,
+      getCookieOptions({ sessionMaxAge: OAUTH_STATE_TTL }),
+    );
+    res.redirect(started.authUrl);
+  }
+
   @Get('callback')
   @ApiOperation({ summary: 'Handle Spotify OAuth callback' })
   @ApiResponse({ status: 302, description: 'Redirects to frontend after auth' })
@@ -144,14 +167,20 @@ export class AuthController {
       const currentSessionId = req.cookies?.[SESSION_COOKIE_NAME] as
         | string
         | undefined;
-      const sessionId = await this.authService.handleCallback(
+      const result = await this.authService.handleCallback(
         code,
         state,
         currentSessionId,
       );
+
+      // Linking happened from the profile, so that is where it ends.
+      if (result.linked) {
+        return res.redirect(`${this.frontendUrl}/profile`);
+      }
+
       res.cookie(
         SESSION_COOKIE_NAME,
-        sessionId,
+        result.sessionId,
         getCookieOptions({ sessionMaxAge: this.sessionMaxAge }),
       );
       res.redirect(this.frontendUrl);

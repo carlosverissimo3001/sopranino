@@ -5,6 +5,10 @@ const MESSAGES: Record<string, string> = {
   access_denied: 'Sign-in was cancelled.',
   google_in_use:
     'That Google account already signs in to a different account. Sign in with it there, or link another Google account.',
+  spotify_in_use:
+    'That Spotify account already signs in to a different account. Sign in with it there, or link another Spotify account.',
+  spotify_not_linked:
+    'You are signed in to an account without Spotify. To add it, link Spotify from your profile. To use a different account, sign out first.',
 };
 
 const FALLBACK = 'Sign-in did not go through. Try again.';

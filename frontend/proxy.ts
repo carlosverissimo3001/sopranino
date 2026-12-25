@@ -9,6 +9,9 @@ import {
 import { SESSION_COOKIE_NAME as SESSION_COOKIE } from '@/lib/cookies';
 const SHUFFLE_ROUTE = '/shuffle';
 
+/** Signing in with Spotify and linking it both take one of the five places. */
+const SPOTIFY_STARTS = ['/api/auth/login', '/api/auth/spotify/link'];
+
 // Presence only; the backend validates. Multiplayer join is absent on purpose:
 // it routes signed out visitors through login itself.
 const NEEDS_SESSION = ['/playlist', '/history', '/profile', '/admin', '/recap'];
@@ -67,7 +70,7 @@ export async function proxy(request: NextRequest) {
   // The disabled button is a hint, not the enforcement. A browser that has
   // done this before is let through without the password: the cap it protects
   // has already made room for whoever is on the other side of it.
-  if (pathname === '/api/auth/login') {
+  if (SPOTIFY_STARTS.includes(pathname)) {
     const allowed =
       (await hasAccess(request)) || !!(await returningSpotifyUser(request));
     return allowed

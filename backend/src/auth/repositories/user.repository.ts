@@ -190,6 +190,38 @@ export class UserRepository {
     return this.fromPrisma(user);
   }
 
+  /**
+   * Takes a Spotify id off the account it signs in to, if nothing would be
+   * lost: Spotify is that account's only credential and it never played. Such
+   * a row is what a player got who signed in with Spotify when they meant to
+   * link it. False when somebody's account is behind the id.
+   */
+  async releaseUnusedSpotify(spotifyUserId: string): Promise<boolean> {
+    const { count } = await this.prismaService.user.updateMany({
+      where: {
+        spotifyUserId,
+        googleUserId: null,
+        email: null,
+        passwordHash: null,
+        isTrusted: false,
+        isAdmin: false,
+        stats: { none: {} },
+        gameSessions: { none: {} },
+        gauntletRuns: { none: {} },
+        hostedRooms: { none: {} },
+        roomPlayers: { none: {} },
+        trackGroups: { none: {} },
+      },
+      data: {
+        spotifyUserId: null,
+        encryptedRefreshToken: null,
+        avatarUrl: null,
+        country: null,
+      },
+    });
+    return count > 0;
+  }
+
   async findByGoogleUserId(googleUserId: string): Promise<UserEntity | null> {
     const user = await this.prismaService.user.findUnique({
       where: { googleUserId },

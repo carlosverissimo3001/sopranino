@@ -231,6 +231,27 @@ export class SessionService {
    * kept: an unlink is not a sign-in.
    */
   async dropSpotifyFromSessions(userId: string): Promise<void> {
+    await this.rewriteSessions(
+      userId,
+      ({ spotifyUserId: _dropped, ...rest }) => rest,
+    );
+  }
+
+  /** The reverse, for a link: every browser they are signed in on gains it. */
+  async addSpotifyToSessions(
+    userId: string,
+    spotifyUserId: string,
+  ): Promise<void> {
+    await this.rewriteSessions(userId, (session) => ({
+      ...session,
+      spotifyUserId,
+    }));
+  }
+
+  private async rewriteSessions(
+    userId: string,
+    change: (session: UserSessionDto) => UserSessionDto,
+  ): Promise<void> {
     const sessionIds = await this.redisService
       .getClient()
       .smembers(`user-sessions:${userId}`);
@@ -240,12 +261,9 @@ export class SessionService {
       const data = await this.redisService.get(key);
       if (!data) continue;
       const remaining = await this.redisService.ttl(key);
-      const { spotifyUserId: _dropped, ...rest } = JSON.parse(
-        data,
-      ) as UserSessionDto;
       await this.redisService.set(
         key,
-        JSON.stringify(rest),
+        JSON.stringify(change(JSON.parse(data) as UserSessionDto)),
         remaining > 0 ? remaining : this.sessionMaxAge,
       );
     }
