@@ -1,6 +1,7 @@
 import {
   Inject,
   Logger,
+  OnApplicationShutdown,
   OnModuleDestroy,
   OnModuleInit,
   forwardRef,
@@ -53,7 +54,8 @@ export class RoomsGateway
     OnGatewayConnection,
     OnGatewayDisconnect,
     OnModuleInit,
-    OnModuleDestroy
+    OnModuleDestroy,
+    OnApplicationShutdown
 {
   @WebSocketServer()
   server: Server;
@@ -77,6 +79,9 @@ export class RoomsGateway
    * costs one redundant emit, never a missed one.
    */
   private readonly lastBroadcast = new Map<string, string>();
+
+  /** Disconnects still being recorded, which a shutdown has to wait for. */
+  private readonly departures = new Set<Promise<void>>();
 
   constructor(
     private readonly sessionService: SessionService,
@@ -120,6 +125,15 @@ export class RoomsGateway
     }
   }
 
+  /**
+   * Closing the server disconnects everyone at once, and nothing waits for the
+   * handlers. Each writes the grace that keeps a player's seat until they
+   * reconnect to the next instance, so Redis has to outlive them.
+   */
+  async onApplicationShutdown(): Promise<void> {
+    await Promise.allSettled(this.departures);
+  }
+
   async handleConnection(client: Socket): Promise<void> {
     try {
       const cookieHeader = client.handshake.headers.cookie;
@@ -157,6 +171,16 @@ export class RoomsGateway
   }
 
   async handleDisconnect(client: Socket): Promise<void> {
+    const departure = this.recordDeparture(client);
+    this.departures.add(departure);
+    try {
+      await departure;
+    } finally {
+      this.departures.delete(departure);
+    }
+  }
+
+  private async recordDeparture(client: Socket): Promise<void> {
     const userId = client.data.userId as string | undefined;
     const roomIds = (client.data.roomIds as Set<string>) ?? new Set<string>();
 

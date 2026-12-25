@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import { Quicksand } from 'next/font/google';
 import { Toaster } from 'sonner';
 import { Analytics } from '@vercel/analytics/react';
 import Script from 'next/script';
@@ -10,12 +9,8 @@ import { MotionProvider } from '@/components/providers/MotionProvider';
 import { ThemeProvider } from '@/components/providers/ThemeProvider';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { OfflineBanner } from '@/components/ui/OfflineBanner';
+import { quicksand } from '@/lib/fonts';
 import { SITE_URL } from '@/lib/site-url';
-
-const quicksand = Quicksand({
-  subsets: ['latin'],
-  variable: '--font-quicksand',
-});
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),

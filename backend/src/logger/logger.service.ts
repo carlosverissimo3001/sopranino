@@ -1,7 +1,9 @@
 import { Injectable, LoggerService as NestLoggerService } from '@nestjs/common';
+import { requestTag } from './request-context';
 
 /**
  * Global application logger. Inject anywhere; pass context (e.g. service name) for tagged logs.
+ * Lines written while a request is being served start with that request's id.
  * Central place to add structured logging (e.g. Pino) or transports later.
  */
 @Injectable()
@@ -15,26 +17,26 @@ export class AppLoggerService implements NestLoggerService {
   }
 
   log(message: string, ...optionalParams: unknown[]): void {
-    console.log(message, ...optionalParams);
+    console.log(`${requestTag()}${message}`, ...optionalParams);
   }
 
   error(message: string, ...optionalParams: unknown[]): void {
-    console.error(message, ...optionalParams);
+    console.error(`${requestTag()}${message}`, ...optionalParams);
   }
 
   warn(message: string, ...optionalParams: unknown[]): void {
-    console.warn(message, ...optionalParams);
+    console.warn(`${requestTag()}${message}`, ...optionalParams);
   }
 
   debug?(message: string, ...optionalParams: unknown[]): void {
     if (process.env.NODE_ENV !== 'production') {
-      console.debug(message, ...optionalParams);
+      console.debug(`${requestTag()}${message}`, ...optionalParams);
     }
   }
 
   verbose?(message: string, ...optionalParams: unknown[]): void {
     if (process.env.NODE_ENV !== 'production') {
-      console.log(`[verbose] ${message}`, ...optionalParams);
+      console.log(`${requestTag()}[verbose] ${message}`, ...optionalParams);
     }
   }
 }
