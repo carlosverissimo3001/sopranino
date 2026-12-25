@@ -4137,6 +4137,10 @@
             "type": "string",
             "description": "Album name"
           },
+          "round": {
+            "type": "number",
+            "description": "The round this answers, counted from 0. A guess for a round already played is refused rather than spent on the next one."
+          },
           "audio": {
             "$ref": "#/components/schemas/GuessAudioDto"
           }

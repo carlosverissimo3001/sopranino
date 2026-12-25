@@ -1,6 +1,10 @@
 import { TrackArtistsService } from '../../track/services/track-artists.service';
 import { Test, TestingModule } from '@nestjs/testing';
-import { NotFoundException, BadRequestException } from '@nestjs/common';
+import {
+  NotFoundException,
+  BadRequestException,
+  ConflictException,
+} from '@nestjs/common';
 import { FameTier, GameMode, GameStatus, TrackGroupType } from '@prisma/client';
 import { GameService } from './game.service';
 import { ChoiceService } from './choice.service';
@@ -245,6 +249,29 @@ describe('GameService', () => {
       );
     });
 
+    it('refuses a guess that lost its round to another sent at once, and counts nothing', async () => {
+      mockAuthService.getUserBySessionId.mockResolvedValue({
+        id: OWNER_USER_ID,
+      });
+      // The last round, so a skip would end the game and record it.
+      mockGameSessionRepository.findByIdWithTrack.mockResolvedValue({
+        ...makeGameSession({ currentRound: MAX_ROUNDS - 1 }),
+        track: mockTrack,
+      });
+      mockGameSessionRepository.updateSessionProgress.mockResolvedValue(false);
+
+      await expect(
+        service.submitGuess(OWNER_SESSION_ID, GAME_ID, { skip: true }),
+      ).rejects.toThrow(ConflictException);
+      expect(mockGameStatsService.recordFinishedGame).not.toHaveBeenCalled();
+      expect(
+        mockGameSessionRepository.updateSessionProgress,
+      ).toHaveBeenCalledWith(
+        GAME_ID,
+        expect.objectContaining({ fromRound: MAX_ROUNDS - 1 }),
+      );
+    });
+
     it('should fetch user and game+track in parallel', async () => {
       mockAuthService.getUserBySessionId.mockResolvedValue({
         id: OWNER_USER_ID,
@@ -337,6 +364,33 @@ describe('GameService', () => {
       albumName: 'Some Album',
       skip: false,
     };
+
+    it.each([
+      ['still being played', { currentRound: 3 }],
+      ['already won', { currentRound: 3, status: GameStatus.WON }],
+    ])(
+      'refuses a guess for an earlier round of a game %s',
+      async (_state, game) => {
+        mockAuthService.getUserBySessionId.mockResolvedValue({
+          id: OWNER_USER_ID,
+        });
+        mockGameSessionRepository.findByIdWithTrack.mockResolvedValue({
+          ...makeGameSession(game),
+          track: mockTrack,
+        });
+        mockGameSessionRepository.updateSessionProgress.mockClear();
+
+        await expect(
+          service.submitGuess(OWNER_SESSION_ID, GAME_ID, {
+            ...guessDto,
+            round: 2,
+          }),
+        ).rejects.toThrow(ConflictException);
+        expect(
+          mockGameSessionRepository.updateSessionProgress,
+        ).not.toHaveBeenCalled();
+      },
+    );
 
     describe('last-round choices', () => {
       const LAST_ROUND = MAX_ROUNDS - 1;

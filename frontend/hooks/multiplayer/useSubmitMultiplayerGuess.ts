@@ -2,7 +2,7 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/lib/queryKeys';
-import { getApiErrorMessage } from '@/lib/api-error';
+import { getApiErrorMessage, isRoundAlreadyAnswered } from '@/lib/api-error';
 import { api } from '@/sdk/client';
 import type { GuessResultDto, MultiplayerRoundStateDto } from '@/sdk';
 import type { GuessDto } from '@/sdk';
@@ -18,13 +18,27 @@ export function useSubmitMultiplayerGuess() {
     Error,
     { roomId: string; guess: GuessDto }
   >({
+    // A guess spends a round, so it is never sent again behind the player's
+    // back.
+    retry: false,
     mutationFn: async ({ roomId, guess }) => {
       try {
         return await api.multiplayerControllerSubmitGuess({
           id: roomId,
-          guessDto: guess,
+          guessDto: {
+            ...guess,
+            round: queryClient.getQueryData<MultiplayerRoundStateDto>(
+              queryKeys.multiplayer.round(roomId),
+            )?.currentGuess,
+          },
         });
       } catch (e) {
+        if (isRoundAlreadyAnswered(e)) {
+          // Another guess of ours took the round: load the round as it is.
+          void queryClient.invalidateQueries({
+            queryKey: queryKeys.multiplayer.round(roomId),
+          });
+        }
         const message = await getApiErrorMessage(e);
         throw new Error(message);
       }

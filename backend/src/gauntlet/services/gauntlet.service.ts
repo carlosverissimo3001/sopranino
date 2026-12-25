@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -187,6 +188,13 @@ export class GauntletService {
       run.currentTrack,
     );
 
+    // The run as this guess read it. Whatever it does is written only if the
+    // run is still like this, so a second guess sent at once changes nothing.
+    const guard = {
+      score: run.score,
+      currentTrackId: run.currentTrackId ?? null,
+    };
+
     const isCorrect = result === GuessResult.Correct;
     const isSkip = result === GuessResult.Skip;
 
@@ -207,7 +215,14 @@ export class GauntletService {
       const endReason = isSkip
         ? GauntletEndReason.SKIP
         : GauntletEndReason.WRONG_GUESS;
-      const ended = await this.gauntletRunRepository.endRun(run.id, endReason);
+      const ended = await this.gauntletRunRepository.claimEnd(
+        run.id,
+        endReason,
+        guard,
+      );
+      if (!ended) {
+        throw new ConflictException('This song was already answered');
+      }
 
       return {
         correct: false,
@@ -223,8 +238,11 @@ export class GauntletService {
       };
     }
 
-    // Correct guess: increment score and advance to next track
-    const scored = await this.gauntletRunRepository.incrementScore(run.id);
+    // Correct guess: claim the song, then advance to the next track
+    const scored = await this.gauntletRunRepository.claimCorrect(run.id, guard);
+    if (!scored) {
+      throw new ConflictException('This song was already answered');
+    }
     const snippetDuration = GAUNTLET_SNIPPET_DURATIONS[run.difficulty];
 
     try {

@@ -1,6 +1,7 @@
 import { TrackArtistsService } from '../../track/services/track-artists.service';
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Inject,
   Injectable,
@@ -22,6 +23,7 @@ import { GuessDto } from '../../game/dto/guess/guess.dto';
 import { GuessResultDto } from '../../game/dto/guess/guess-result.dto';
 import { GuessHistoryDto } from '../../game/dto/guess/guess-history.dto';
 import { MAX_ROUNDS, ROUND_DURATIONS } from '../../game/consts';
+import { assertRoundIsCurrent } from '../../game/utils/guess-round';
 import {
   scoreGuess,
   addGuessToHistory,
@@ -220,6 +222,8 @@ export class MultiplayerGameService {
       );
     }
 
+    assertRoundIsCurrent(guess.round, activeSession.currentRound);
+
     const actual = activeSession.track;
     // TODO, fix this cast
     const result = await scoreGuess(guess, actual as TrackEntity, (track) =>
@@ -237,12 +241,20 @@ export class MultiplayerGameService {
     const nextRound = activeSession.currentRound + 1;
     const { status, gameOver } = calculateNextState(result, nextRound);
 
-    await this.gameSessionRepository.updateSessionProgress(activeSession.id, {
-      currentRound: nextRound,
-      guesses: updatedGuesses,
-      status,
-      completedAt: gameOver ? new Date() : null,
-    });
+    // Only the guess that claims the round goes on to score it.
+    const claimed = await this.gameSessionRepository.updateSessionProgress(
+      activeSession.id,
+      {
+        fromRound: activeSession.currentRound,
+        currentRound: nextRound,
+        guesses: updatedGuesses,
+        status,
+        completedAt: gameOver ? new Date() : null,
+      },
+    );
+    if (!claimed) {
+      throw new ConflictException('This round was already answered');
+    }
 
     // If round is over, update player's total score
     if (gameOver) {

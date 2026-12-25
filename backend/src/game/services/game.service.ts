@@ -7,6 +7,7 @@ import { TrackService } from '@/track/services/track.service';
 import { AuthService } from '@auth/services/auth.service';
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -44,6 +45,7 @@ import { GuessDto } from '../dto/guess/guess.dto';
 import { GameStatsDto } from '../dto/stats/game-stats.dto';
 import { GetStatsDto } from '../dto/stats/get-stats.dto';
 import { GameSessionRepository } from '../repositories/game-session.repository';
+import { assertRoundIsCurrent } from '../utils/guess-round';
 import { mapToGameStateDto } from '../utils/game-state-mapper';
 import {
   addGuessToHistory,
@@ -475,6 +477,10 @@ export class GameService {
       throw new NotFoundException('Game session not found');
     }
 
+    // Before the check below: the guess that ended the game is the likeliest to
+    // be sent twice, and its sender should be shown the result, not an error.
+    assertRoundIsCurrent(guess.round, game.currentRound);
+
     if (game.status !== GameStatus.PLAYING) {
       throw new BadRequestException('Game is already over');
     }
@@ -521,6 +527,31 @@ export class GameService {
     const nextRound = game.currentRound + 1;
     const { status, gameOver } = calculateNextState(result, nextRound);
 
+    const choiceTrackIds =
+      !gameOver &&
+      nextRound === MAX_ROUNDS - 1 &&
+      game.choiceTrackIds.length === 0
+        ? await this.choiceService.pickChoiceIds(game, track)
+        : undefined;
+
+    // The write claims the round before anything else counts it. A guess
+    // that lost the race throws here, so it neither records stats nor tells
+    // its caller whether it was right.
+    const claimed = await this.gameSessionRepository.updateSessionProgress(
+      gameSessionId,
+      {
+        fromRound: game.currentRound,
+        currentRound: nextRound,
+        guesses: updatedGuesses,
+        status,
+        completedAt: gameOver ? new Date() : undefined,
+        choiceTrackIds,
+      },
+    );
+    if (!claimed) {
+      throw new ConflictException('This round was already answered');
+    }
+
     if (gameOver && game.userId) {
       const lastGameRound =
         result === GuessResult.Correct ? game.currentRound : nextRound;
@@ -531,21 +562,6 @@ export class GameService {
         mode: game.mode,
       });
     }
-
-    const choiceTrackIds =
-      !gameOver &&
-      nextRound === MAX_ROUNDS - 1 &&
-      game.choiceTrackIds.length === 0
-        ? await this.choiceService.pickChoiceIds(game, track)
-        : undefined;
-
-    await this.gameSessionRepository.updateSessionProgress(gameSessionId, {
-      currentRound: nextRound,
-      guesses: updatedGuesses,
-      status,
-      completedAt: gameOver ? new Date() : undefined,
-      choiceTrackIds,
-    });
 
     const hints =
       !gameOver && track.previewUrl

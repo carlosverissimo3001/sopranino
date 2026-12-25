@@ -33,6 +33,32 @@ type PrismaGauntletRunResult = Prisma.GauntletRunGetPayload<{
   include: { currentTrack: true };
 }>;
 
+/** What a guess read the run as: the song it was on and its score. */
+export interface RunGuard {
+  score: number;
+  currentTrackId: string | null;
+}
+
+function guardWhere(
+  runId: string,
+  { score, currentTrackId }: RunGuard,
+): Prisma.GauntletRunWhereInput {
+  return {
+    id: runId,
+    status: GauntletRunStatus.PLAYING,
+    score,
+    currentTrackId,
+  };
+}
+
+function endedData(reason: GauntletEndReason) {
+  return {
+    status: GauntletRunStatus.ENDED,
+    endReason: reason,
+    completedAt: new Date(),
+  };
+}
+
 function toUndefinedIfNull<T>(value: T | null): T | undefined {
   return value === null ? undefined : value;
 }
@@ -168,14 +194,40 @@ export class GauntletRunRepository {
   ): Promise<GauntletRunEntity> {
     const run = await this.prisma.gauntletRun.update({
       where: { id: runId },
-      data: {
-        status: GauntletRunStatus.ENDED,
-        endReason: reason,
-        completedAt: new Date(),
-      },
+      data: endedData(reason),
       include: { currentTrack: true },
     });
     return fromPrisma(run);
+  }
+
+  /**
+   * Scores the song only if the run is still on it, at the score it was read
+   * with. Every guess moves the score or ends the run, so of two guesses sent
+   * at once the second finds the run moved and gets null, rather than scoring
+   * the same song twice.
+   */
+  async claimCorrect(
+    runId: string,
+    expected: RunGuard,
+  ): Promise<GauntletRunEntity | null> {
+    const { count } = await this.prisma.gauntletRun.updateMany({
+      where: guardWhere(runId, expected),
+      data: { score: { increment: 1 } },
+    });
+    return count === 1 ? this.findById(runId) : null;
+  }
+
+  /** Ends the run on a guess, under the same guard as claimCorrect. */
+  async claimEnd(
+    runId: string,
+    reason: GauntletEndReason,
+    expected: RunGuard,
+  ): Promise<GauntletRunEntity | null> {
+    const { count } = await this.prisma.gauntletRun.updateMany({
+      where: guardWhere(runId, expected),
+      data: endedData(reason),
+    });
+    return count === 1 ? this.findById(runId) : null;
   }
 
   async findPersonalBest(userId: string): Promise<number> {

@@ -71,18 +71,29 @@ export class GameSessionRepository {
    * @param updateData - The data to update (currentRound, guesses, status, completedAt)
    * @returns The updated GameSession
    */
+  /**
+   * Moves a game on from `fromRound`, but only if it is still playing that
+   * round. Two guesses sent at once for the same round both read it, so the
+   * write is the claim: the second waits on the first's row lock, sees the
+   * round has moved, and changes nothing. Returns whether this call won.
+   */
   async updateSessionProgress(
     id: string,
     updateData: {
+      fromRound: number;
       currentRound: number;
       guesses: GuessHistoryDto[];
       status: GameStatus;
       completedAt?: Date;
       choiceTrackIds?: string[];
     },
-  ): Promise<GameSessionEntity> {
-    const updatedSession = await this.prisma.gameSession.update({
-      where: { id },
+  ): Promise<boolean> {
+    const { count } = await this.prisma.gameSession.updateMany({
+      where: {
+        id,
+        currentRound: updateData.fromRound,
+        status: GameStatus.PLAYING,
+      },
       data: {
         currentRound: updateData.currentRound,
         guesses: updateData.guesses as unknown as InputJsonValue,
@@ -93,7 +104,7 @@ export class GameSessionRepository {
         }),
       },
     });
-    return mapGameSession(updatedSession as PrismaGameSessionResult);
+    return count === 1;
   }
 
   async updateMany(
