@@ -29,7 +29,7 @@ export class StreakQuizRepository {
   }
 
   /**
-   * Find a random active question that the user hasn't already answered correctly.
+   * Find a random active question that the user hasn't already answered, right or wrong.
    */
   async findNextForUser(
     answeredQuestionIds: string[],

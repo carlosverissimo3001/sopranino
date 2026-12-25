@@ -20,7 +20,10 @@ export function useStreakQuizAnswer() {
         throw new Error(message);
       }
     },
-    onSuccess: () => {
+    // One answer per question: a retry whose first try got through would only
+    // be told the question is already answered.
+    retry: false,
+    onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.me.status });
     },
   });
