@@ -16,6 +16,7 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { useTimezoneSync } from '@/hooks/user-preferences/useTimezoneSync';
 import { useSpotifyReturnMark } from '@/hooks/auth/useSpotifyReturnMark';
 import { UnverifiedEmailBanner } from '@/components/auth/UnverifiedEmailBanner';
+import { RecapBanner } from '@/components/recap/RecapBanner';
 import { YourPlaylists } from '@/components/features/playlists/YourPlaylists';
 import { CuratedRails } from '@/components/features/track-group/CuratedRails';
 
@@ -135,6 +136,7 @@ export function HomeClient({
               transition={{ duration: 0.4 }}
               className="space-y-4 sm:space-y-6"
             >
+              <RecapBanner />
               <GameModesGallery />
 
               <YourPlaylists />

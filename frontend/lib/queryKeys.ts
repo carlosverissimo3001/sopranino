@@ -51,6 +51,9 @@ export const queryKeys = {
   /** Streak, daily and speed run state, from one request. */
   me: {
     status: ['me', 'status'] as const,
+    recap: ['me', 'recap'] as const,
+    recapImage: (songsPlayed: number) =>
+      ['me', 'recap', 'image', songsPlayed] as const,
   },
   auth: {
     all: ['auth'] as const,
