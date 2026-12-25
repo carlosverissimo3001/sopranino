@@ -64,6 +64,12 @@ export interface GuessDto {
      */
     albumName?: string;
     /**
+     * The round this answers, counted from 0. A guess for a round already played is refused rather than spent on the next one.
+     * @type {number}
+     * @memberof GuessDto
+     */
+    round?: number;
+    /**
      * 
      * @type {GuessAudioDto}
      * @memberof GuessDto
@@ -94,6 +100,7 @@ export function GuessDtoFromJSONTyped(json: any, ignoreDiscriminator: boolean): 
         'artistName': json['artistName'] == null ? undefined : json['artistName'],
         'isrc': json['isrc'] == null ? undefined : json['isrc'],
         'albumName': json['albumName'] == null ? undefined : json['albumName'],
+        'round': json['round'] == null ? undefined : json['round'],
         'audio': json['audio'] == null ? undefined : GuessAudioDtoFromJSON(json['audio']),
     };
 }
@@ -115,6 +122,7 @@ export function GuessDtoToJSONTyped(value?: GuessDto | null, ignoreDiscriminator
         'artistName': value['artistName'],
         'isrc': value['isrc'],
         'albumName': value['albumName'],
+        'round': value['round'],
         'audio': GuessAudioDtoToJSON(value['audio']),
     };
 }

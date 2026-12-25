@@ -1,5 +1,5 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsString, ValidateNested } from 'class-validator';
+import { IsInt, IsString, Min, ValidateNested } from 'class-validator';
 import { IsNotNullableOptional } from '@utils/decorators/notNullableOptional.decorator';
 import { toBoolean } from '@utils/transformers/toBoolean.transform';
 import { Transform, Type } from 'class-transformer';
@@ -45,6 +45,16 @@ export class GuessDto {
   @IsNotNullableOptional()
   @IsString()
   albumName?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'The round this answers, counted from 0. A guess for a round already played is refused rather than spent on the next one.',
+    type: Number,
+  })
+  @IsNotNullableOptional()
+  @IsInt()
+  @Min(0)
+  round?: number;
 
   @ApiPropertyOptional({ type: GuessAudioDto })
   @IsNotNullableOptional()

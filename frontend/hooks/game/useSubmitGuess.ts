@@ -38,6 +38,9 @@ export function useSubmitGuess() {
     SubmitGuessParams,
     { previousState?: GameStateDto }
   >({
+    // A guess spends a round, so it is never sent again behind the player's
+    // back.
+    retry: false,
     mutationFn: async ({
       sessionId,
       trackId,
@@ -56,6 +59,9 @@ export function useSubmitGuess() {
         albumName,
         isrc,
         audio,
+        round: queryClient.getQueryData<GameStateDto>(
+          queryKeys.game.state(sessionId),
+        )?.currentRound,
       };
       return api.gameControllerSubmitGuess({ id: sessionId, guessDto });
     },

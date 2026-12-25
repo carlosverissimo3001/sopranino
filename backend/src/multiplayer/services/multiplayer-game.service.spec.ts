@@ -470,6 +470,25 @@ describe('MultiplayerGameService', () => {
       );
     });
 
+    it('refuses a guess for a round of the song already played', async () => {
+      mockAuthService.getUserBySessionId.mockResolvedValue({
+        id: HOST_USER_ID,
+      });
+      mockRoomRepository.findById.mockResolvedValue(makeRoom());
+      mockGameSessionRepository.findActiveSession.mockResolvedValue({
+        ...makeSession(),
+        currentRound: 2,
+      });
+      mockGameSessionRepository.updateSessionProgress.mockClear();
+
+      await expect(
+        service.submitGuess(HOST_SESSION, ROOM_ID, { ...guessDto, round: 1 }),
+      ).rejects.toThrow(ConflictException);
+      expect(
+        mockGameSessionRepository.updateSessionProgress,
+      ).not.toHaveBeenCalled();
+    });
+
     it('scores a correct guess once, however many copies are sent at once', async () => {
       mockAuthService.getUserBySessionId.mockResolvedValue({
         id: HOST_USER_ID,

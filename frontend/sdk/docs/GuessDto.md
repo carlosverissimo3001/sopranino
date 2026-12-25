@@ -12,6 +12,7 @@ Name | Type
 `artistName` | string
 `isrc` | string
 `albumName` | string
+`round` | number
 `audio` | [GuessAudioDto](GuessAudioDto.md)
 
 ## Example
@@ -27,6 +28,7 @@ const example = {
   "artistName": null,
   "isrc": null,
   "albumName": null,
+  "round": null,
   "audio": null,
 } satisfies GuessDto
 

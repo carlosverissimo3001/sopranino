@@ -23,6 +23,7 @@ import { GuessDto } from '../../game/dto/guess/guess.dto';
 import { GuessResultDto } from '../../game/dto/guess/guess-result.dto';
 import { GuessHistoryDto } from '../../game/dto/guess/guess-history.dto';
 import { MAX_ROUNDS, ROUND_DURATIONS } from '../../game/consts';
+import { assertRoundIsCurrent } from '../../game/utils/guess-round';
 import {
   scoreGuess,
   addGuessToHistory,
@@ -220,6 +221,8 @@ export class MultiplayerGameService {
         'No active round — all rounds may be complete',
       );
     }
+
+    assertRoundIsCurrent(guess.round, activeSession.currentRound);
 
     const actual = activeSession.track;
     // TODO, fix this cast

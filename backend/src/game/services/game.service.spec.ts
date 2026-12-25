@@ -365,6 +365,33 @@ describe('GameService', () => {
       skip: false,
     };
 
+    it.each([
+      ['still being played', { currentRound: 3 }],
+      ['already won', { currentRound: 3, status: GameStatus.WON }],
+    ])(
+      'refuses a guess for an earlier round of a game %s',
+      async (_state, game) => {
+        mockAuthService.getUserBySessionId.mockResolvedValue({
+          id: OWNER_USER_ID,
+        });
+        mockGameSessionRepository.findByIdWithTrack.mockResolvedValue({
+          ...makeGameSession(game),
+          track: mockTrack,
+        });
+        mockGameSessionRepository.updateSessionProgress.mockClear();
+
+        await expect(
+          service.submitGuess(OWNER_SESSION_ID, GAME_ID, {
+            ...guessDto,
+            round: 2,
+          }),
+        ).rejects.toThrow(ConflictException);
+        expect(
+          mockGameSessionRepository.updateSessionProgress,
+        ).not.toHaveBeenCalled();
+      },
+    );
+
     describe('last-round choices', () => {
       const LAST_ROUND = MAX_ROUNDS - 1;
 

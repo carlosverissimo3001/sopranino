@@ -45,6 +45,7 @@ import { GuessDto } from '../dto/guess/guess.dto';
 import { GameStatsDto } from '../dto/stats/game-stats.dto';
 import { GetStatsDto } from '../dto/stats/get-stats.dto';
 import { GameSessionRepository } from '../repositories/game-session.repository';
+import { assertRoundIsCurrent } from '../utils/guess-round';
 import { mapToGameStateDto } from '../utils/game-state-mapper';
 import {
   addGuessToHistory,
@@ -475,6 +476,10 @@ export class GameService {
     if (game.userId !== user.id) {
       throw new NotFoundException('Game session not found');
     }
+
+    // Before the check below: the guess that ended the game is the likeliest to
+    // be sent twice, and its sender should be shown the result, not an error.
+    assertRoundIsCurrent(guess.round, game.currentRound);
 
     if (game.status !== GameStatus.PLAYING) {
       throw new BadRequestException('Game is already over');

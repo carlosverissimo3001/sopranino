@@ -18,11 +18,19 @@ export function useSubmitMultiplayerGuess() {
     Error,
     { roomId: string; guess: GuessDto }
   >({
+    // A guess spends a round, so it is never sent again behind the player's
+    // back.
+    retry: false,
     mutationFn: async ({ roomId, guess }) => {
       try {
         return await api.multiplayerControllerSubmitGuess({
           id: roomId,
-          guessDto: guess,
+          guessDto: {
+            ...guess,
+            round: queryClient.getQueryData<MultiplayerRoundStateDto>(
+              queryKeys.multiplayer.round(roomId),
+            )?.currentGuess,
+          },
         });
       } catch (e) {
         if (isRoundAlreadyAnswered(e)) {
