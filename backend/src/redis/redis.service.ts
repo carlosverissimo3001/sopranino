@@ -1,10 +1,11 @@
-import { Injectable, OnModuleDestroy } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Redis from 'ioredis';
 
 @Injectable()
-export class RedisService implements OnModuleDestroy {
+export class RedisService {
   private readonly client: Redis;
+  private readonly duplicates: Redis[] = [];
 
   constructor(private configService: ConfigService) {
     this.client = new Redis(
@@ -12,8 +13,27 @@ export class RedisService implements OnModuleDestroy {
     );
   }
 
-  async onModuleDestroy() {
-    await this.client.quit();
+  /**
+   * Called by AppModule once nothing is left that could need Redis. Not a
+   * destroy hook: Nest runs those while requests are still being served.
+   */
+  async close(): Promise<void> {
+    await Promise.all(
+      [this.client, ...this.duplicates].map(async (client) => {
+        // QUIT waits for a connection, which during an outage never comes.
+        if (client.status === 'ready') {
+          await client.quit().catch(() => undefined);
+        }
+        client.disconnect();
+      }),
+    );
+  }
+
+  /** A second connection, for work that takes one over. Closed with the rest. */
+  duplicate(): Redis {
+    const client = this.client.duplicate();
+    this.duplicates.push(client);
+    return client;
   }
 
   async set(key: string, value: string, ttlSeconds?: number): Promise<void> {

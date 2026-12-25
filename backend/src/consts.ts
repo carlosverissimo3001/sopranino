@@ -218,3 +218,15 @@ export const CHAT_STRIKE_PREFIX = 'room:chat-strikes:';
 export const TRACK_ARTISTS_PREFIX = 'track:artists:';
 export const TRACK_ARTISTS_TTL = 30 * 24 * 60 * 60;
 export const TRACK_ARTISTS_TIMEOUT_MS = 1500;
+
+/**
+ * How long Postgres and Redis each get to answer a health check. Well under the
+ * timeout of any monitor asking, so a hung one is reported rather than guessed.
+ */
+export const HEALTH_TIMEOUT_MS = 2_000;
+
+/**
+ * The longest a stopping instance may take to finish what it is doing. The
+ * host has to wait at least this long before it kills the process.
+ */
+export const SHUTDOWN_DEADLINE_MS = 20_000;

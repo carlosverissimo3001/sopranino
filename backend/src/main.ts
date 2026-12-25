@@ -1,3 +1,4 @@
+import { ShutdownSignal } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import type { NextFunction, Request, Response } from 'express';
@@ -5,6 +6,8 @@ import { AppModule } from './app.module';
 import cookieParser from 'cookie-parser';
 import { VALIDATION_CONFIG } from './utils/validators/validators';
 import { RedisIoAdapter } from './redis/redis-io.adapter';
+import { NestLogger } from './logger/nest-logger';
+import { requestIdMiddleware } from './logger/request-context';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 declare const module: any;
@@ -14,9 +17,16 @@ async function bootstrap() {
   // signatures; parsing is unchanged.
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     rawBody: true,
+    logger: new NestLogger(),
   });
   app.set('trust proxy', 1);
 
+  // Only the two that ask for a stop. Nest's default list includes crash
+  // signals such as SIGSEGV, after which no JavaScript can be trusted to run.
+  app.enableShutdownHooks([ShutdownSignal.SIGTERM, ShutdownSignal.SIGINT]);
+
+  // First, so that whatever a later step logs already carries the id.
+  app.use(requestIdMiddleware);
   app.use(cookieParser());
 
   const portfolioOrigins = (process.env.PORTFOLIO_URL?.split(',') ?? [])
