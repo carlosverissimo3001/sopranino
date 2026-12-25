@@ -15,6 +15,8 @@ import {
   PREVIEW_LOOKUP_TIMEOUT_MS,
   PREVIEW_NOT_FOUND,
   PREVIEW_NOT_FOUND_TTL_SECONDS,
+  PREVIEW_STAND_IN_PREFIX,
+  PREVIEW_STAND_IN_TTL_SECONDS,
 } from '../consts';
 
 export interface PreviewQuery {
@@ -86,6 +88,7 @@ export class PreviewLookupService {
   private readonly logger: AppLoggerService;
   /** Links being fetched now, so a crowd on one song makes one call. */
   private readonly minting = new Map<string, Promise<string | null>>();
+  private readonly standingIn = new Map<string, Promise<string | null>>();
 
   constructor(
     private readonly redis: RedisService,
@@ -101,6 +104,63 @@ export class PreviewLookupService {
   ): Promise<string | null> {
     const ref = await this.getPreviewRef(trackId, query);
     return ref ? this.mint(ref) : null;
+  }
+
+  /**
+   * A link that plays now. When Deezer gives none for its own song, iTunes's
+   * clip of the same one stands in, and goes on doing so for a while.
+   */
+  async playableLink(
+    trackId: string,
+    ref: PreviewRef,
+    query: PreviewQuery,
+  ): Promise<string | null> {
+    if (!DEEZER_SOURCES.includes(ref.source)) {
+      return ref.value;
+    }
+    const standIn = await this.redis.get(
+      `${PREVIEW_STAND_IN_PREFIX}${trackId}`,
+    );
+    if (standIn && standIn !== PREVIEW_NOT_FOUND) {
+      return standIn;
+    }
+    const minted = await this.mint(ref);
+    if (minted || standIn) {
+      return minted;
+    }
+
+    const underway = this.standingIn.get(trackId);
+    if (underway) {
+      return underway;
+    }
+    const found = this.findStandIn(trackId, query).finally(() =>
+      this.standingIn.delete(trackId),
+    );
+    this.standingIn.set(trackId, found);
+    return found;
+  }
+
+  private async findStandIn(
+    trackId: string,
+    query: PreviewQuery,
+  ): Promise<string | null> {
+    try {
+      const url = await this.fromItunes(query);
+      this.logger.warn(
+        `No Deezer link for ${trackId}, ${url ? 'playing the iTunes clip' : 'and iTunes does not have the song'}`,
+      );
+      await this.redis.set(
+        `${PREVIEW_STAND_IN_PREFIX}${trackId}`,
+        url ?? PREVIEW_NOT_FOUND,
+        url ? PREVIEW_STAND_IN_TTL_SECONDS : PREVIEW_NOT_FOUND_TTL_SECONDS,
+      );
+      return url;
+    } catch (error) {
+      this.logger.warn(
+        `No Deezer link for ${trackId}, and iTunes could not be asked: ${(error as Error).message}`,
+      );
+      return null;
+    }
   }
 
   /** Resolves a playable URL from a ref, re-minting the ones that expire. */

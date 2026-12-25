@@ -14,6 +14,7 @@ describe('TrackService', () => {
 
   const trackRepository = { updateMetadata: jest.fn() };
   const lastfmService = { getTrackInfo: jest.fn() };
+  const previewLookup = { playableLink: jest.fn(), getPreviewRef: jest.fn() };
 
   const track = (overrides: Partial<TrackEntity> = {}) =>
     new TrackEntity({
@@ -36,11 +37,17 @@ describe('TrackService', () => {
       providers: [
         TrackService,
         { provide: TrackRepository, useValue: trackRepository },
-        { provide: PreviewLookupService, useValue: {} },
+        { provide: PreviewLookupService, useValue: previewLookup },
         { provide: LastfmService, useValue: lastfmService },
         {
           provide: AppLoggerService,
-          useValue: { child: () => ({ warn: jest.fn(), log: jest.fn() }) },
+          useValue: {
+            child: () => ({
+              warn: jest.fn(),
+              log: jest.fn(),
+              error: jest.fn(),
+            }),
+          },
         },
       ],
     }).compile();
@@ -96,6 +103,28 @@ describe('TrackService', () => {
       await flush();
 
       expect(lastfmService.getTrackInfo).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('a stored link that has expired', () => {
+    const expired = track({
+      previewRef: 'isrc|42',
+      previewUrl: 'https://deezer/expired.mp3',
+    });
+
+    beforeEach(() => {
+      previewLookup.playableLink.mockResolvedValue(null);
+      previewLookup.getPreviewRef.mockResolvedValue(null);
+    });
+
+    it('is no reason to start a round nobody can hear', async () => {
+      await expect(service.resolvePreview(expired)).resolves.toBeNull();
+    });
+
+    it('still opens a round that already exists', async () => {
+      await expect(service.playableUrl(expired)).resolves.toBe(
+        expired.previewUrl,
+      );
     });
   });
 });

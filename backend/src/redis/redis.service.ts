@@ -20,6 +20,13 @@ local blocking = redis.call('ZRANGE', KEYS[1], taken - limit, taken - limit, 'WI
 return math.max(1, blocking[2] + window - now)
 `;
 
+const RELEASE_LOCK = `
+if redis.call('GET', KEYS[1]) == ARGV[1] then
+  return redis.call('DEL', KEYS[1])
+end
+return 0
+`;
+
 @Injectable()
 export class RedisService {
   private readonly client: Redis;
@@ -142,6 +149,25 @@ export class RedisService {
       windowMs,
       randomUUID(),
     )) as number;
+  }
+
+  /**
+   * Takes a lock that lapses after `ttlMs`, or returns null when somebody has
+   * it. The function returned lets it go, unless it had already lapsed and is
+   * now somebody else's.
+   */
+  async tryLock(
+    key: string,
+    ttlMs: number,
+  ): Promise<(() => Promise<void>) | null> {
+    const token = randomUUID();
+    const taken = await this.client.set(key, token, 'PX', ttlMs, 'NX');
+    if (!taken) {
+      return null;
+    }
+    return async () => {
+      await this.client.eval(RELEASE_LOCK, 1, key, token);
+    };
   }
 
   /** Expose the underlying ioredis client (used by throttler storage adapter) */
