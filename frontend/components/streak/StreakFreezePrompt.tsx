@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { useStreakStatus } from '@/hooks/streak/useStreakStatus';
 import { useStreakFreeze } from '@/hooks/streak/useStreakFreeze';
 import { useEffect, useState } from 'react';
+import type { StreakStatusDto } from '@/sdk';
 
 interface StreakFreezePromptProps {
   onResolved: () => void;
@@ -23,39 +24,58 @@ function wasDismissed(streak: number, gap: number) {
   return sessionStorage.getItem(getDismissKey(streak, gap)) === '1';
 }
 
-function getStreakLostDailyKey(streak: number, gap: number) {
-  const today = new Date().toISOString().slice(0, 10);
-  return `streak-lost-shown:${streak}:${gap}:${today}`;
+/**
+ * Names the lost streak by the last day it covered, which stays put while the
+ * gap grows, so a player who has moved on is told once and not every day.
+ */
+function getStreakLostKey(streak: number, gap: number) {
+  const lostOn = new Date();
+  lostOn.setDate(lostOn.getDate() - gap - 1);
+  return `streak-lost-shown:${streak}:${lostOn.toDateString()}`;
 }
 
-function wasStreakLostShownToday(streak: number, gap: number) {
+function wasStreakLostShown(streak: number, gap: number) {
   if (typeof window === 'undefined') return false;
-  return localStorage.getItem(getStreakLostDailyKey(streak, gap)) === '1';
+  return localStorage.getItem(getStreakLostKey(streak, gap)) === '1';
 }
 
-function markStreakLostShownToday(streak: number, gap: number) {
-  localStorage.setItem(getStreakLostDailyKey(streak, gap), '1');
+function markStreakLostShown(streak: number, gap: number) {
+  localStorage.setItem(getStreakLostKey(streak, gap), '1');
 }
 
+/**
+ * Waits for the status before deciding anything: resolving without it told the
+ * home page there was nothing to show, and it never asked again.
+ */
 export function StreakFreezePrompt({ onResolved }: StreakFreezePromptProps) {
   const { data: status } = useStreakStatus();
+  if (!status) return null;
+  return <LoadedPrompt status={status} onResolved={onResolved} />;
+}
+
+function LoadedPrompt({
+  status,
+  onResolved,
+}: StreakFreezePromptProps & { status: StreakStatusDto }) {
   const freezeMutation = useStreakFreeze();
   const [manuallyDismissed, setManuallyDismissed] = useState(false);
+  // Read once: showing the prompt writes this, and reading it back on the next
+  // render would take the prompt away again.
+  const [lostShownBefore] = useState(() =>
+    wasStreakLostShown(status.currentStreak, status.gapDays),
+  );
 
   const isDismissed =
-    manuallyDismissed ||
-    (!!status && wasDismissed(status.currentStreak, status.gapDays));
+    manuallyDismissed || wasDismissed(status.currentStreak, status.gapDays);
 
   const shouldSkip =
-    !status ||
     !status.streakAtRisk ||
     isDismissed ||
-    (!status.canSaveStreak &&
-      wasStreakLostShownToday(status.currentStreak, status.gapDays));
+    (!status.canSaveStreak && lostShownBefore);
 
   useEffect(() => {
-    if (status && status.streakAtRisk && !status.canSaveStreak) {
-      markStreakLostShownToday(status.currentStreak, status.gapDays);
+    if (status.streakAtRisk && !status.canSaveStreak) {
+      markStreakLostShown(status.currentStreak, status.gapDays);
     }
   }, [status]);
 
@@ -336,7 +356,7 @@ export function StreakFreezePrompt({ onResolved }: StreakFreezePromptProps) {
             <p className="text-fg/35 text-[13px] leading-relaxed">
               {status.gapDays} {status.gapDays === 1 ? 'day' : 'days'} missed.
               {status.freezesAvailable < status.freezeCost && (
-                <span className="block mt-1 text-fg/20">
+                <span className="block mt-1 text-fg/40">
                   Needed {status.freezeCost}{' '}
                   {status.freezeCost === 1 ? 'freeze' : 'freezes'}, had{' '}
                   {status.freezesAvailable}.
@@ -361,7 +381,7 @@ export function StreakFreezePrompt({ onResolved }: StreakFreezePromptProps) {
             <Link
               href="/history?filter=daily&earnFreezes=1"
               onClick={onResolved}
-              className="block text-center text-[12px] text-cyan-400/50 hover:text-cyan-400/80 transition-colors"
+              className="block text-center text-[12px] text-cyan-400/70 hover:text-cyan-400 transition-colors"
             >
               Stock up on freezes for next time &rarr;
             </Link>
