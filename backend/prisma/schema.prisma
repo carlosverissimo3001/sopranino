@@ -350,6 +350,10 @@ model RoomPlayer {
   totalScore Int      @default(0) @map("total_score")
   joinedAt   DateTime @default(now()) @map("joined_at")
 
+  /// They had rounds left and were gone when the game ended. Kept, because
+  /// presence only knows about now: anyone may close the results afterwards.
+  leftEarly Boolean @default(false) @map("left_early")
+
   @@unique([roomId, userId])
   @@index([roomId])
   @@index([userId])

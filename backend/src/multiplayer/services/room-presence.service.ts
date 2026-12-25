@@ -183,6 +183,14 @@ export class RoomPresenceService {
     return claimed;
   }
 
+  /** True while a player who dropped out may still turn out to be refreshing. */
+  async isPlayerGracePending(roomId: string, userId: string): Promise<boolean> {
+    const deadline = await this.redis
+      .getClient()
+      .zscore(ROOM_PLAYER_GONE_KEY, this.seatMember(roomId, userId));
+    return deadline !== null;
+  }
+
   /**
    * Room ids whose grace period has elapsed. ZREM is the claim: it returns 1 to
    * exactly one instance, so a room is announced once however many are running.

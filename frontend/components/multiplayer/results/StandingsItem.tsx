@@ -1,14 +1,17 @@
 import Image from 'next/image';
 import { memo } from 'react';
 import type { ScoreboardPlayerTotalDto } from '@/sdk';
+import { toOrdinal } from '@/utils/text-utils';
+import { formatPoints } from './results-utils';
 
 interface StandingsItemProps {
   player: ScoreboardPlayerTotalDto;
-  rank: number;
+  /** Null when they have no place. */
+  rank: number | null;
   isCurrentUser: boolean;
 }
 
-/** Fourth place down. The medals live on the podium, so a row is just a row. */
+/** Whoever is not on the podium. The medals live there, so a row is just a row. */
 function StandingsItemBase({
   player,
   rank,
@@ -23,9 +26,11 @@ function StandingsItemBase({
           : 'border-fg/[0.08] bg-[#101010]'
       }`}
     >
-      <span className="w-6 shrink-0 text-center text-xs font-bold tabular-nums text-fg/35">
-        {rank}
-      </span>
+      {rank !== null && (
+        <span className="w-7 shrink-0 text-center text-xs font-bold tabular-nums text-fg/35">
+          {toOrdinal(rank)}
+        </span>
+      )}
 
       <div className="h-8 w-8 shrink-0 overflow-hidden rounded-full ring-1 ring-fg/10">
         {player.avatarUrl ? (
@@ -45,9 +50,17 @@ function StandingsItemBase({
         )}
       </div>
 
-      <p className="min-w-0 flex-1 truncate text-sm text-fg/85">
+      <p
+        className={`min-w-0 flex-1 truncate text-sm ${
+          player.leftEarly ? 'text-fg/45' : 'text-fg/85'
+        }`}
+      >
         {player.displayName}
       </p>
+
+      {player.leftEarly && (
+        <span className="shrink-0 text-xs font-semibold text-fg/45">Left</span>
+      )}
 
       {isCurrentUser && (
         <span className="shrink-0 text-[9px] font-bold uppercase tracking-wider text-[#1DB954]">
@@ -60,7 +73,7 @@ function StandingsItemBase({
           isCurrentUser ? 'text-[#1DB954]' : 'text-fg/70'
         }`}
       >
-        {player.totalScore}
+        {formatPoints(player.totalScore)}
       </span>
     </div>
   );

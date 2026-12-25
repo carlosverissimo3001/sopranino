@@ -1,6 +1,8 @@
 import Image from 'next/image';
 import { Crown } from 'lucide-react';
 import type { ScoreboardPlayerTotalDto } from '@/sdk';
+import { toOrdinal } from '@/utils/text-utils';
+import { formatPoints } from './results-utils';
 
 interface PodiumProps {
   /** Top three in finishing order, with the ranks that go with them. */
@@ -92,12 +94,12 @@ export function Podium({ players, ranks, currentUserId }: PodiumProps) {
               className={`mt-2 flex w-full flex-col items-center justify-center rounded-t-xl border border-b-0 border-fg/[0.08] ${place.block} ${place.height}`}
             >
               <span className={`text-2xl font-black ${place.accent}`}>
-                {rank}
+                {toOrdinal(rank)}
               </span>
               <span
                 className={`text-sm font-black tabular-nums ${place.accent}`}
               >
-                {player.totalScore}
+                {formatPoints(player.totalScore)}
               </span>
             </div>
           </div>

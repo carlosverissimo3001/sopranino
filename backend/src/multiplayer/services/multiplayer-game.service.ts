@@ -57,8 +57,13 @@ function toStandings(room: RoomWithPlayers): ScoreboardPlayerTotalDto[] {
       displayName: p.user.displayName,
       avatarUrl: p.user.avatarUrl ?? undefined,
       totalScore: p.totalScore,
+      leftEarly: p.leftEarly,
     }))
-    .sort((a, b) => b.totalScore - a.totalScore);
+    .sort(
+      (a, b) =>
+        Number(a.leftEarly) - Number(b.leftEarly) ||
+        b.totalScore - a.totalScore,
+    );
 }
 
 @Injectable()
@@ -441,6 +446,11 @@ export class MultiplayerGameService {
       throw new BadRequestException('Finish your own rounds first');
     }
 
+    await this.markLeftEarly(
+      room,
+      completed,
+      await this.presence.onlineUserIds(roomId),
+    );
     const updated = await this.roomRepository.updateStatus(
       roomId,
       RoomStatus.COMPLETED,
@@ -487,10 +497,33 @@ export class MultiplayerGameService {
       { roomId: room.id },
       {
         // One per room: a second guess must not queue a second closing.
-        jobId: `${CLOSE_ROOM_FINISH_WINDOW_JOB}:${room.id}`,
+        // No colon in it: BullMQ refuses those, and the window never closed.
+        jobId: `${CLOSE_ROOM_FINISH_WINDOW_JOB}-${room.id}`,
         delay: window,
       },
     );
+  }
+
+  /**
+   * Notes who had walked away with rounds left, as the game ends. Only now can
+   * it be told: afterwards the unfinished may be offline for having read the
+   * results and closed them. A refresh is taken back when they reconnect.
+   */
+  private async markLeftEarly(
+    room: RoomWithPlayers,
+    completed: Map<string, number>,
+    onlineUserIds: string[],
+  ): Promise<void> {
+    const gone = room.players
+      .map((player) => player.userId)
+      .filter(
+        (userId) =>
+          (completed.get(userId) ?? 0) < room.roundCount &&
+          !onlineUserIds.includes(userId),
+      );
+    if (gone.length > 0) {
+      await this.roomRepository.setLeftEarly(room.id, gone, true);
+    }
   }
 
   private async checkRoomCompletion(
@@ -549,6 +582,7 @@ export class MultiplayerGameService {
     }
 
     // Nobody is left with rounds to play
+    await this.markLeftEarly(room, completed, [...present]);
     const updated = await this.roomRepository.updateStatus(
       roomId,
       RoomStatus.COMPLETED,
