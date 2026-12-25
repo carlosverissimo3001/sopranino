@@ -179,15 +179,6 @@ export class GauntletRunRepository {
     return fromPrisma(run);
   }
 
-  async incrementScore(runId: string): Promise<GauntletRunEntity> {
-    const run = await this.prisma.gauntletRun.update({
-      where: { id: runId },
-      data: { score: { increment: 1 } },
-      include: { currentTrack: true },
-    });
-    return fromPrisma(run);
-  }
-
   async endRun(
     runId: string,
     reason: GauntletEndReason,
@@ -200,19 +191,45 @@ export class GauntletRunRepository {
     return fromPrisma(run);
   }
 
+  /** A run that finished meanwhile keeps the ending it had. */
+  async quitIfPlaying(runId: string): Promise<void> {
+    await this.prisma.gauntletRun.updateMany({
+      where: { id: runId, status: GauntletRunStatus.PLAYING },
+      data: endedData(GauntletEndReason.QUIT),
+    });
+  }
+
   /**
-   * Scores the song only if the run is still on it, at the score it was read
-   * with. Every guess moves the score or ends the run, so of two guesses sent
-   * at once the second finds the run moved and gets null, rather than scoring
-   * the same song twice.
+   * Scores the song and moves on to the next, only if the run is still on it,
+   * at the score it was read with. Every guess moves the score or ends the run,
+   * so of two guesses sent at once the second finds the run moved and gets
+   * null, rather than scoring the same song twice.
    */
   async claimCorrect(
     runId: string,
     expected: RunGuard,
+    next: { trackId: string; trackIds: string[] },
   ): Promise<GauntletRunEntity | null> {
     const { count } = await this.prisma.gauntletRun.updateMany({
       where: guardWhere(runId, expected),
-      data: { score: { increment: 1 } },
+      data: {
+        score: { increment: 1 },
+        currentTrackId: next.trackId,
+        trackIds: next.trackIds,
+      },
+    });
+    return count === 1 ? this.findById(runId) : null;
+  }
+
+  /** Scores the song and ends the run on it, under the same guard. */
+  async claimCorrectAndEnd(
+    runId: string,
+    reason: GauntletEndReason,
+    expected: RunGuard,
+  ): Promise<GauntletRunEntity | null> {
+    const { count } = await this.prisma.gauntletRun.updateMany({
+      where: guardWhere(runId, expected),
+      data: { score: { increment: 1 }, ...endedData(reason) },
     });
     return count === 1 ? this.findById(runId) : null;
   }

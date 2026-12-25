@@ -11,7 +11,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { FameTier, GameMode, GameStatus } from '@prisma/client';
+import { FameTier, GameMode, GameStatus, Prisma } from '@prisma/client';
 import { Transactional } from '@transaction/transactional.decorator';
 import { formatDate, subHours } from 'date-fns';
 import {
@@ -21,6 +21,7 @@ import {
 } from '../../consts';
 import { PoolService } from '../../pool/services/pool.service';
 import { TrackEntity } from '../../track/entities/track.entity';
+import { pickDeadline } from '../../track/utils/pick-deadline';
 import { hasFreshLastfm } from '../../track/utils/lastfm-freshness';
 import { ChoiceService } from './choice.service';
 import { AppLoggerService } from '../../logger/logger.service';
@@ -45,6 +46,7 @@ import { GuessResultDto } from '../dto/guess/guess-result.dto';
 import { GuessDto } from '../dto/guess/guess.dto';
 import { GameStatsDto } from '../dto/stats/game-stats.dto';
 import { GetStatsDto } from '../dto/stats/get-stats.dto';
+import { GameSessionEntity } from '../entities/game-session.entity';
 import { GameSessionRepository } from '../repositories/game-session.repository';
 import { assertRoundIsCurrent } from '../utils/guess-round';
 import { mapToGameStateDto } from '../utils/game-state-mapper';
@@ -92,7 +94,10 @@ export class GameService {
     this.logger = appLogger.child(GameService.name);
   }
 
-  @Transactional()
+  /**
+   * Not a transaction: finding a song with audio waits on Deezer, and a
+   * connection held through that is one fewer for everybody else.
+   */
   async startGame(
     sessionId: string,
     params: StartGameDto,
@@ -147,15 +152,14 @@ export class GameService {
     if (existing && !swapsSong) {
       return this.getGameState(sessionId, existing.id);
     }
-    if (existing && swapsSong) {
-      await this.gameSessionRepository.markAsAbandoned(existing.id);
-    }
 
     // The daily is one song a day for everyone, so it never looks at whose
     // library this is.
     if (mode === GameMode.DAILY) {
       return this.startDailyGame(userId, dailyDateIn(userTimezone));
     }
+
+    const abandons = swapsSong ? existing.id : undefined;
 
     // A group is the pool narrowed to a set someone chose, so it takes the
     // same path and ends up indistinguishable from any other round.
@@ -164,11 +168,17 @@ export class GameService {
       // has to say so too, or the id is the only thing keeping them out.
       await this.trackGroupService.requireVisible(trackGroupId, user);
 
-      return this.startPoolGame({ userId, mode, tier: tier!, trackGroupId });
+      return this.startPoolGame({
+        userId,
+        mode,
+        tier: tier!,
+        trackGroupId,
+        abandons,
+      });
     }
 
     if (playlistId === POOL_PLAYLIST_ID) {
-      return this.startPoolGame({ userId, mode, tier: tier! });
+      return this.startPoolGame({ userId, mode, tier: tier!, abandons });
     }
 
     const targetPlaylistId = storedPlaylistId!;
@@ -247,18 +257,21 @@ export class GameService {
     mode,
     tier,
     trackGroupId,
+    abandons,
   }: {
     userId: string;
     mode: GameMode;
     tier: FameTier;
     trackGroupId?: string;
+    /** The round this one replaces, closed only once there is a song for it. */
+    abandons?: string;
   }): Promise<GameStateDto> {
     const { track, previewUrl } = await this.pickPoolTrackWithPreview(
       trackGroupId,
       tier,
     );
 
-    const game = await this.gameSessionRepository.createSession({
+    const game = await this.replaceSession(abandons, {
       user: { connect: { id: userId } },
       playlistId: POOL_PLAYLIST_ID,
       trackGroupId,
@@ -279,6 +292,17 @@ export class GameService {
     );
   }
 
+  @Transactional()
+  private async replaceSession(
+    abandons: string | undefined,
+    session: Prisma.GameSessionCreateInput,
+  ): Promise<GameSessionEntity> {
+    if (abandons) {
+      await this.gameSessionRepository.markAsAbandoned(abandons);
+    }
+    return this.gameSessionRepository.createSession(session);
+  }
+
   /**
    * Pool rows carry no preview: Deezer's links expire within minutes, so audio
    * is resolved per round. A track that resolves to nothing is set aside and
@@ -293,7 +317,8 @@ export class GameService {
   }> {
     const tried: string[] = [];
 
-    for (let i = 0; i < POOL_MAX_PREVIEW_ATTEMPTS; i++) {
+    const outOfTime = pickDeadline();
+    for (let i = 0; i < POOL_MAX_PREVIEW_ATTEMPTS && !outOfTime(); i++) {
       const track = await this.poolService.pickTrack(tried, trackGroupId, {
         tier,
       });
@@ -337,6 +362,7 @@ export class GameService {
     }
 
     const maxBatches = 2;
+    const outOfTime = pickDeadline();
     for (let batch = 0; batch < maxBatches; batch++) {
       const batchOffset = Math.floor(Math.random() * Math.max(1, total - 49));
       const tracks = await this.playlistService.getLikedTracksBatch(
@@ -353,7 +379,7 @@ export class GameService {
       shuffleInPlace(shuffled);
       const maxAttempts = Math.min(10, shuffled.length);
 
-      for (let i = 0; i < maxAttempts; i++) {
+      for (let i = 0; i < maxAttempts && !outOfTime(); i++) {
         const track = shuffled[i];
         try {
           const withPreview = await this.trackService.getTrackWithPreview(
@@ -396,7 +422,8 @@ export class GameService {
 
     const shuffled = [...playable].sort(() => Math.random() - 0.5);
     const maxAttempts = Math.min(10, shuffled.length);
-    for (let i = 0; i < maxAttempts; i++) {
+    const outOfTime = pickDeadline();
+    for (let i = 0; i < maxAttempts && !outOfTime(); i++) {
       const track = shuffled[i];
       try {
         const withPreview = await this.trackService.getTrackWithPreview(

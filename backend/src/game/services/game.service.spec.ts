@@ -26,6 +26,7 @@ import { PoolService } from '../../pool/services/pool.service';
 import { TrackGroupService } from '../../track-group/services/track-group.service';
 import { DailyTrackService } from '../../daily/services/daily-track.service';
 import { TrackEntity } from '../../track/entities/track.entity';
+import { transactionStorage } from '@transaction/transaction.store';
 
 jest.mock('@/playlist/services/playlist.service');
 jest.mock('@/track/services/track.service');
@@ -1038,6 +1039,25 @@ describe('GameService', () => {
         });
       });
 
+      it('keeps the open round when no song can be found for the new tier', async () => {
+        mockGameSessionRepository.findActiveSession.mockResolvedValue(
+          makeGameSession({ id: 'open', fameTier: FameTier.EASY, guesses: [] }),
+        );
+        mockTrackService.resolvePreview.mockResolvedValue(null);
+
+        await expect(
+          service.startGame(OWNER_SESSION_ID, {
+            trackGroupId: GROUP_A,
+            fameTier: FameTier.HARD,
+            mode: GameMode.ALL,
+          }),
+        ).rejects.toThrow(BadRequestException);
+
+        expect(
+          mockGameSessionRepository.markAsAbandoned,
+        ).not.toHaveBeenCalled();
+      });
+
       it('keeps the round once a guess has been made', async () => {
         const open = makeGameSession({
           id: 'open',
@@ -1083,6 +1103,22 @@ describe('GameService', () => {
         ).not.toHaveBeenCalled();
         expect(mockPoolService.pickTrack).not.toHaveBeenCalled();
       });
+    });
+
+    // Ten starts waiting on a slow Deezer once held every connection there was.
+    it('holds no transaction while it looks for a song', async () => {
+      const inTransaction: boolean[] = [];
+      mockTrackService.resolvePreview.mockImplementation(() => {
+        inTransaction.push(!!transactionStorage.getStore()?.tx);
+        return Promise.resolve('https://preview/pool-1.mp3');
+      });
+
+      await service.startGame(OWNER_SESSION_ID, {
+        trackGroupId: GROUP_A,
+        mode: GameMode.ALL,
+      });
+
+      expect(inTransaction).toEqual([false]);
     });
 
     it('records the group a round drew from', async () => {
