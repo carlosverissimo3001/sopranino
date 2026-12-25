@@ -192,8 +192,20 @@ export class UserRepository {
    *
    * Returns the rows that lost it, whose sessions are the caller's to end.
    */
-  async markEmailVerified(userId: string, email: string): Promise<string[]> {
+  async markEmailVerified(
+    userId: string,
+    email: string,
+  ): Promise<string[] | null> {
     return this.prismaService.$transaction(async (tx) => {
+      // Two links for one address can each clear the other claimant before
+      // updating their own row. Serialize by address and recheck ownership
+      // after waiting. The transaction releases the lock on commit or rollback.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${email}, 0))`;
+      const owner = await tx.user.findFirst({
+        where: { email, emailVerifiedAt: { not: null } },
+        select: { id: true },
+      });
+      if (owner) return owner.id === userId ? [] : null;
       const displaced = await this.clearOtherClaims(tx, userId, email);
       await tx.user.update({
         where: { id: userId },
@@ -274,6 +286,38 @@ export class UserRepository {
       },
     });
     return this.fromPrisma(user);
+  }
+
+  /**
+   * Takes a Spotify id off the account it signs in to, if nothing would be
+   * lost: Spotify is that account's only credential and it never played. Such
+   * a row is what a player got who signed in with Spotify when they meant to
+   * link it. False when somebody's account is behind the id.
+   */
+  async releaseUnusedSpotify(spotifyUserId: string): Promise<boolean> {
+    const { count } = await this.prismaService.user.updateMany({
+      where: {
+        spotifyUserId,
+        googleUserId: null,
+        email: null,
+        passwordHash: null,
+        isTrusted: false,
+        isAdmin: false,
+        stats: { none: {} },
+        gameSessions: { none: {} },
+        gauntletRuns: { none: {} },
+        hostedRooms: { none: {} },
+        roomPlayers: { none: {} },
+        trackGroups: { none: {} },
+      },
+      data: {
+        spotifyUserId: null,
+        encryptedRefreshToken: null,
+        avatarUrl: null,
+        country: null,
+      },
+    });
+    return count > 0;
   }
 
   async findByGoogleUserId(googleUserId: string): Promise<UserEntity | null> {

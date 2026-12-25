@@ -47,13 +47,13 @@ export class EmailClaimService {
   ): Promise<EmailLinkOutcome> {
     if (record.expiresAt.getTime() < Date.now()) {
       // Used up, not retryable.
-      await this.tokenRepository.consume(record.id);
+      await this.tokenRepository.tryConsume(record.id);
       return 'dead';
     }
 
     const holder = await this.userRepository.findByEmail(record.email);
     if (holder?.emailVerifiedAt) {
-      await this.tokenRepository.consume(record.id);
+      await this.tokenRepository.tryConsume(record.id);
       return holder.id === record.userId ? 'done' : 'dead';
     }
 
@@ -65,24 +65,27 @@ export class EmailClaimService {
 
     // An account that has since moved off the address proves nothing by it.
     if (!isCurrent && !claimants.includes(record.userId)) {
-      await this.tokenRepository.consume(record.id);
+      await this.tokenRepository.tryConsume(record.id);
       return 'dead';
     }
     if (!isCurrent && claimants.length > 1) {
       return 'sign-in-first';
     }
 
-    await this.tokenRepository.consume(record.id);
-    await this.settle(isCurrent ? currentUserId : record.userId, record.email);
-    return 'done';
+    if (!(await this.tokenRepository.tryConsume(record.id))) return 'dead';
+    return this.settle(isCurrent ? currentUserId : record.userId, record.email);
   }
 
-  private async settle(userId: string, email: string): Promise<void> {
+  private async settle(
+    userId: string,
+    email: string,
+  ): Promise<EmailLinkOutcome> {
     const before = await this.userRepository.findById(userId);
     const displaced = await this.userRepository.markEmailVerified(
       userId,
       email,
     );
+    if (displaced === null) return 'dead';
     await this.signOut(displaced);
 
     // Links sent for the old address would act on one that is no longer the
@@ -97,6 +100,7 @@ export class EmailClaimService {
     }
 
     this.logger.log(`Verified an address for user ${userId}`);
+    return 'done';
   }
 
   /** For an address proved without a link, by an OAuth provider's word. */

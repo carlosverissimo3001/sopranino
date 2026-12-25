@@ -45,6 +45,12 @@ export class AuthTokenRepository {
     });
   }
 
+  /** A concurrent confirmation may have already spent the same link. */
+  async tryConsume(id: string): Promise<boolean> {
+    const { count } = await this.prisma.authToken.deleteMany({ where: { id } });
+    return count === 1;
+  }
+
   async consume(id: string): Promise<void> {
     await this.prisma.authToken.delete({ where: { id } });
   }

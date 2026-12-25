@@ -10,7 +10,7 @@ const EMAIL = 'player@example.com';
 const OWNER = 'owner';
 const SQUATTER = 'squatter';
 
-const mockTokenRepository = { consume: jest.fn(), retire: jest.fn() };
+const mockTokenRepository = { tryConsume: jest.fn(), retire: jest.fn() };
 const mockUserRepository = {
   findById: jest.fn(),
   findByEmail: jest.fn(),
@@ -39,6 +39,7 @@ describe('EmailClaimService', () => {
 
   beforeEach(async () => {
     jest.resetAllMocks();
+    mockTokenRepository.tryConsume.mockResolvedValue(true);
     mockUserRepository.findByEmail.mockResolvedValue(null);
     mockUserRepository.findEmailClaimants.mockResolvedValue([OWNER]);
     mockUserRepository.findById.mockResolvedValue({ id: OWNER, email: EMAIL });
@@ -63,11 +64,26 @@ describe('EmailClaimService', () => {
   const signedInAs = (userId: string) =>
     mockSessionService.getSession.mockResolvedValue({ userId });
 
+  it('refuses a link spent by a simultaneous request', async () => {
+    mockTokenRepository.tryConsume.mockResolvedValue(false);
+    await expect(service.spend(linkFor(OWNER))).resolves.toBe('dead');
+    expect(mockUserRepository.markEmailVerified).not.toHaveBeenCalled();
+  });
+
+  it('leaves sessions alone if another claimant won while this link waited', async () => {
+    mockUserRepository.markEmailVerified.mockResolvedValue(null);
+    await expect(service.spend(linkFor(OWNER))).resolves.toBe('dead');
+    expect(mockSessionService.deleteSessionsForUser).not.toHaveBeenCalled();
+    expect(mockTokenRepository.retire).not.toHaveBeenCalled();
+  });
+
   describe('with one account on the address', () => {
     it('verifies it from any browser, signed in or not', async () => {
       await expect(service.spend(linkFor(OWNER))).resolves.toBe('done');
 
-      expect(mockTokenRepository.consume).toHaveBeenCalledWith('link-of-owner');
+      expect(mockTokenRepository.tryConsume).toHaveBeenCalledWith(
+        'link-of-owner',
+      );
       expect(mockUserRepository.markEmailVerified).toHaveBeenCalledWith(
         OWNER,
         EMAIL,
@@ -79,7 +95,7 @@ describe('EmailClaimService', () => {
 
       await expect(service.spend(expired)).resolves.toBe('dead');
 
-      expect(mockTokenRepository.consume).toHaveBeenCalled();
+      expect(mockTokenRepository.tryConsume).toHaveBeenCalled();
       expect(mockUserRepository.markEmailVerified).not.toHaveBeenCalled();
     });
 
@@ -152,7 +168,7 @@ describe('EmailClaimService', () => {
         );
 
         expect(mockUserRepository.markEmailVerified).not.toHaveBeenCalled();
-        expect(mockTokenRepository.consume).not.toHaveBeenCalled();
+        expect(mockTokenRepository.tryConsume).not.toHaveBeenCalled();
       },
     );
   });
