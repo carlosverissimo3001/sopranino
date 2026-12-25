@@ -1,6 +1,24 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Redis from 'ioredis';
+import { randomUUID } from 'crypto';
+
+/** One entry per call, scored by when it was made, so old ones just fall off. */
+const TAKE_SLOT = `
+local time = redis.call('TIME')
+local now = time[1] * 1000 + math.floor(time[2] / 1000)
+local limit = tonumber(ARGV[1])
+local window = tonumber(ARGV[2])
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now - window)
+local taken = redis.call('ZCARD', KEYS[1])
+if taken < limit then
+  redis.call('ZADD', KEYS[1], now, ARGV[3])
+  redis.call('PEXPIRE', KEYS[1], window)
+  return 0
+end
+local blocking = redis.call('ZRANGE', KEYS[1], taken - limit, taken - limit, 'WITHSCORES')
+return math.max(1, blocking[2] + window - now)
+`;
 
 @Injectable()
 export class RedisService {
@@ -103,6 +121,27 @@ export class RedisService {
   async listOldestFirst(key: string): Promise<string[]> {
     const values = await this.client.lrange(key, 0, -1);
     return values.reverse();
+  }
+
+  /**
+   * Takes one of `limit` places in any window of `windowMs`, counted across
+   * every instance. Returns 0 when a place was taken, else how many
+   * milliseconds until one is free. The clock is Redis's, so instances whose
+   * own clocks disagree still count alike.
+   */
+  async takeSlot(
+    key: string,
+    limit: number,
+    windowMs: number,
+  ): Promise<number> {
+    return (await this.client.eval(
+      TAKE_SLOT,
+      1,
+      key,
+      limit,
+      windowMs,
+      randomUUID(),
+    )) as number;
   }
 
   /** Expose the underlying ioredis client (used by throttler storage adapter) */

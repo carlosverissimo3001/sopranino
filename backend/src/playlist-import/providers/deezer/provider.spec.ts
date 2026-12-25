@@ -116,6 +116,15 @@ describe('DeezerProvider', () => {
       );
     });
 
+    // Read as an answer, a throttled minute marked a good playlist as gone.
+    it('treats throttling as an outage too', async () => {
+      client.playlist.mockResolvedValue({ ok: false, code: 4 });
+
+      await expect(provider.info('42')).rejects.not.toThrow(
+        PlaylistUnavailableError,
+      );
+    });
+
     it('reports what the import needs', async () => {
       client.playlist.mockResolvedValue({
         ok: true,

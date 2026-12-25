@@ -23,7 +23,3 @@ export interface DeezerPlaylist {
   picture_xl?: string;
   picture_big?: string;
 }
-
-export type DeezerResult<T> =
-  | { ok: true; body: T }
-  | { ok: false; code?: number };

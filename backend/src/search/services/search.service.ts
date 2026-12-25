@@ -1,10 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { RedisService } from '@redis/redis.service';
+import {
+  DeezerApiService,
+  isDeezerAnswer,
+} from '../../deezer/deezer-api.service';
 import { AppLoggerService } from '../../logger/logger.service';
 import { TrackOptionDto } from '../../track/dto/track-option.dto';
 import { normalizeText } from '@utils/text';
 import {
-  SEARCH_API_URL,
   SEARCH_CACHE_PREFIX,
   SEARCH_CACHE_TTL_SECONDS,
   SEARCH_FETCH_LIMIT,
@@ -28,6 +31,7 @@ export class SearchService {
 
   constructor(
     private readonly redis: RedisService,
+    private readonly deezer: DeezerApiService,
     appLogger: AppLoggerService,
   ) {
     this.logger = appLogger.child(SearchService.name);
@@ -45,7 +49,13 @@ export class SearchService {
       return JSON.parse(cached) as TrackOptionDto[];
     }
 
-    const options = this.toOptions(await this.fetchTracks(trimmed));
+    const tracks = await this.fetchTracks(trimmed);
+    // Not cached: a throttled minute would otherwise hide a song from everyone
+    // who looks for it in the next ten.
+    if (!tracks) {
+      return [];
+    }
+    const options = this.toOptions(tracks);
     await this.redis.set(
       cacheKey,
       JSON.stringify(options),
@@ -54,35 +64,23 @@ export class SearchService {
     return options;
   }
 
-  private async fetchTracks(query: string): Promise<DeezerSearchTrack[]> {
+  /** Null when Deezer could not be asked, which is not the same as no hits. */
+  private async fetchTracks(
+    query: string,
+  ): Promise<DeezerSearchTrack[] | null> {
     const params = new URLSearchParams({
       q: query,
       limit: String(SEARCH_FETCH_LIMIT),
     });
-    try {
-      const response = await fetch(`${SEARCH_API_URL}?${params}`, {
-        signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS),
-      });
-      if (!response.ok) {
-        this.logger.warn(`Deezer search failed (${response.status})`);
-        return [];
-      }
-      const body = (await response.json()) as {
-        data?: DeezerSearchTrack[];
-        error?: Record<string, unknown>;
-      };
-      // Deezer answers 200 with an error body when its quota is exceeded.
-      if (body?.error && Object.keys(body.error).length > 0) {
-        this.logger.warn(
-          `Deezer search refused: ${JSON.stringify(body.error)}`,
-        );
-        return [];
-      }
-      return body?.data ?? [];
-    } catch (error) {
-      this.logger.warn(`Deezer search errored: ${(error as Error).message}`);
-      return [];
+    const result = await this.deezer.get<{ data?: DeezerSearchTrack[] }>(
+      `/search?${params}`,
+      { timeoutMs: SEARCH_TIMEOUT_MS },
+    );
+    if (result.ok) {
+      return result.body.data ?? [];
     }
+    this.logger.warn(`Deezer search failed (${result.code ?? 'no answer'})`);
+    return isDeezerAnswer(result) ? [] : null;
   }
 
   /** Deezer lists every release of a recording; the dropdown wants one row each. */

@@ -15,6 +15,7 @@ import { PrismaModule } from './prisma/prisma.module';
 import { PrismaService } from './prisma/prisma.service';
 import { PRISMA_CLIENT_INTERNAL } from './prisma/prisma.constants';
 import { TransactionModule } from './transaction/transaction.module';
+import { DeezerModule } from './deezer/deezer.module';
 import { RedisModule } from './redis/redis.module';
 import { RedisService } from './redis/redis.service';
 import { HealthModule } from './health/health.module';
@@ -53,6 +54,7 @@ import {
     PrismaModule,
     TransactionModule,
     RedisModule,
+    DeezerModule,
     EmailModule,
     ThrottleModule,
     AuthModule,
