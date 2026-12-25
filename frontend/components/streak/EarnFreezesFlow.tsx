@@ -162,7 +162,7 @@ export function EarnFreezesFlow({
               } else if (idx === selectedAnswer && !lastResult.correct) {
                 optionStyle = 'border-red-400/60 bg-red-400/10';
               } else {
-                optionStyle = 'border-fg/10 bg-fg/3 opacity-50';
+                optionStyle = 'border-fg/10 bg-fg/[0.03] opacity-50';
               }
             } else if (selectedAnswer === idx) {
               optionStyle = 'border-spotify-green/60 bg-spotify-green/10';

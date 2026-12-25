@@ -245,7 +245,7 @@ export function StreakQuestionsAdmin() {
                 className={`p-4 rounded-xl border ${
                   q.isActive
                     ? 'border-fg/10 bg-fg/5'
-                    : 'border-fg/5 bg-fg/2 opacity-50'
+                    : 'border-fg/5 bg-fg/[0.02] opacity-50'
                 }`}
               >
                 <div className="flex items-start justify-between gap-3">
