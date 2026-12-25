@@ -57,7 +57,7 @@ export function WaitingForPlayers({
             transition={{ duration: 2, repeat: Infinity, ease: 'linear' }}
             className="mb-4 inline-block"
           >
-            <Loader2 className="h-8 w-8 text-[#1DB954]" />
+            <Loader2 className="h-8 w-8 text-spotify-green" />
           </motion.div>
           <h2 className="mb-2 text-xl font-bold text-fg">
             Waiting for other players

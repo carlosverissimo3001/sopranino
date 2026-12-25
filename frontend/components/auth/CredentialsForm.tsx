@@ -118,7 +118,7 @@ export function CredentialsForm({
       />
 
       {mode === 'signup' && warnAboutSpotify && (
-        <p className="rounded-xl border border-amber-500/25 bg-amber-500/[0.07] px-3 py-2 text-[11px] leading-relaxed text-amber-200/80">
+        <p className="rounded-xl border border-amber-500/25 bg-amber-500/[0.07] px-3 py-2 text-[11px] leading-relaxed text-amber-200 dark:text-amber-200/80">
           Played here before with Spotify? Don&apos;t create an account — it
           starts you over. Use your secret word to sign back in instead.
         </p>

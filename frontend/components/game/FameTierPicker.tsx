@@ -55,7 +55,9 @@ export function FameTierPicker({
         ))}
       </div>
       {waits && showWaitNote && (
-        <p className="text-[11px] text-amber-300/80">From the next song</p>
+        <p className="text-[11px] text-amber-300 dark:text-amber-300/80">
+          From the next song
+        </p>
       )}
     </div>
   );

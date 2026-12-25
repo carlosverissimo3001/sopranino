@@ -1,4 +1,60 @@
 import type { Config } from 'tailwindcss';
+import colors from 'tailwindcss/colors';
+import plugin from 'tailwindcss/plugin';
+
+/**
+ * Shades 100 to 400 were chosen as text on the dark theme, and on white most of
+ * them are under 2:1. As text, and only as text, they are variables, so
+ * `text-amber-300` is a dark amber in light mode and itself in dark mode.
+ * Backgrounds, borders and rings keep the shade they name.
+ *
+ * A card that stays dark in both themes takes the class `dark`, which gives
+ * everything inside it the dark values back.
+ */
+const HUES = [
+  'gray',
+  'zinc',
+  'slate',
+  'red',
+  'orange',
+  'amber',
+  'yellow',
+  'green',
+  'emerald',
+  'cyan',
+  'sky',
+  'blue',
+  'purple',
+  'rose',
+] as const;
+/** The lightest shade that still passes 4.5:1 on a tint of its own colour. */
+const ON_LIGHT = 800;
+const PALE = [100, 200, 300, 400] as const;
+
+const triplet = (hex: string) =>
+  [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(' ');
+
+const textVariables = (theme: 'light' | 'dark') =>
+  Object.fromEntries(
+    HUES.flatMap((hue) =>
+      PALE.map((shade) => [
+        `--text-${hue}-${shade}`,
+        triplet(colors[hue][theme === 'light' ? ON_LIGHT : shade]),
+      ]),
+    ),
+  );
+
+const paleText = Object.fromEntries(
+  HUES.map((hue) => [
+    hue,
+    Object.fromEntries(
+      PALE.map((shade) => [
+        shade,
+        `rgb(var(--text-${hue}-${shade}) / <alpha-value>)`,
+      ]),
+    ),
+  ]),
+);
 
 const config: Config = {
   darkMode: ['class'],
@@ -67,6 +123,7 @@ const config: Config = {
           '5': 'hsl(var(--chart-5))',
         },
       },
+      textColor: paleText,
       borderRadius: {
         lg: 'var(--radius)',
         md: 'calc(var(--radius) - 2px)',
@@ -83,7 +140,15 @@ const config: Config = {
       },
     },
   },
-  plugins: [require('tailwindcss-animate')],
+  plugins: [
+    require('tailwindcss-animate'),
+    plugin(({ addBase }) =>
+      addBase({
+        ':root': textVariables('light'),
+        '.dark': textVariables('dark'),
+      }),
+    ),
+  ],
 };
 
 export default config;

@@ -82,7 +82,7 @@ export function Podium({ players, ranks, currentUserId }: PodiumProps) {
                 {player.displayName}
               </p>
               {player.userId === currentUserId && (
-                <span className="mt-0.5 text-[9px] font-bold uppercase tracking-wider text-[#1DB954]">
+                <span className="mt-0.5 text-[9px] font-bold uppercase tracking-wider text-spotify-green">
                   You
                 </span>
               )}

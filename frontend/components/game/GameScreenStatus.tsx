@@ -39,7 +39,7 @@ export function GameScreenError({
         </p>
         <Link
           href={backHref}
-          className="inline-flex items-center gap-2 text-[#1DB954] hover:underline"
+          className="inline-flex items-center gap-2 text-spotify-green hover:underline"
         >
           <ArrowLeft className="w-4 h-4" />
           {backLabel}

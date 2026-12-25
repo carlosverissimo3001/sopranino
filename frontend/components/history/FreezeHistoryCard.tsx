@@ -19,7 +19,7 @@ export function FreezeHistoryCard({ usage }: FreezeHistoryCardProps) {
 
         <div className="px-3.5 py-2.5 flex-1 min-w-0 flex items-center gap-3">
           <div className="w-8 h-8 rounded-lg bg-cyan-500/10 border border-cyan-400/10 flex items-center justify-center shrink-0">
-            <Snowflake className="w-4 h-4 text-cyan-400/60" />
+            <Snowflake className="w-4 h-4 text-cyan-400 dark:text-cyan-400/60" />
           </div>
 
           <div className="min-w-0 flex-1">
@@ -27,14 +27,14 @@ export function FreezeHistoryCard({ usage }: FreezeHistoryCardProps) {
               <span className="text-[13px] font-semibold text-fg/80">
                 Streak saved
               </span>
-              <span className="text-[10px] text-cyan-400/40">
+              <span className="text-[10px] text-cyan-400 dark:text-cyan-400/40">
                 {usage.freezesUsed}{' '}
                 {usage.freezesUsed === 1 ? 'freeze' : 'freezes'} used
               </span>
             </div>
             <p className="text-[11px] text-fg/30">
               {formatDateRange(usage.coveredFrom, usage.coveredTo)}
-              <span className="text-amber-400/40 ml-1.5">
+              <span className="text-amber-400 dark:text-amber-400/40 ml-1.5">
                 · {usage.streakAtTime} day streak protected
               </span>
             </p>

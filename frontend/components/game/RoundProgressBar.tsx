@@ -144,7 +144,7 @@ export function RoundProgressBar({
               key={step}
               className={`absolute ${align} text-[10px] leading-none tabular-nums transition-colors ${
                 isCurrent
-                  ? 'font-semibold text-[#1DB954]'
+                  ? 'font-semibold text-spotify-green'
                   : spent
                     ? 'text-fg/40'
                     : 'text-fg/25'

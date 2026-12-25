@@ -109,7 +109,7 @@ export function StreakFreezePrompt({ onResolved }: StreakFreezePromptProps) {
           initial={{ opacity: 0, scale: 0.9 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 0.55, ease }}
-          className="relative rounded-[28px] overflow-hidden max-w-md w-full"
+          className="dark relative rounded-[28px] overflow-hidden max-w-md w-full"
         >
           <div className="absolute inset-0 bg-gradient-to-b from-[#091520] via-[#0b1a28] to-[#060d14]" />
           <div className="absolute inset-0 bg-[radial-gradient(ellipse_80%_50%_at_50%_-10%,rgba(34,211,238,0.1),transparent)]" />
@@ -151,7 +151,7 @@ export function StreakFreezePrompt({ onResolved }: StreakFreezePromptProps) {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{ delay: 0.45, duration: 0.4 }}
-              className="text-center text-[11px] uppercase tracking-[0.15em] text-amber-400/50 font-semibold mb-5"
+              className="text-center text-[11px] uppercase tracking-[0.15em] text-amber-400/70 font-semibold mb-5"
             >
               day streak
             </motion.p>
@@ -260,7 +260,7 @@ export function StreakFreezePrompt({ onResolved }: StreakFreezePromptProps) {
                 <Link
                   href="/history?filter=daily&earnFreezes=1"
                   onClick={onResolved}
-                  className="block text-center text-[12px] text-cyan-400/50 hover:text-cyan-400/80 transition-colors pt-1"
+                  className="block text-center text-[12px] text-cyan-400/70 hover:text-cyan-400 transition-colors pt-1"
                 >
                   Earn more freezes by answering trivia &rarr;
                 </Link>
@@ -286,7 +286,7 @@ export function StreakFreezePrompt({ onResolved }: StreakFreezePromptProps) {
         initial={{ opacity: 0, scale: 0.9 }}
         animate={{ opacity: 1, scale: 1 }}
         transition={{ duration: 0.55, ease }}
-        className="relative rounded-[28px] overflow-hidden max-w-md w-full"
+        className="dark relative rounded-[28px] overflow-hidden max-w-md w-full"
       >
         <div className="absolute inset-0 bg-gradient-to-b from-[#14101a] via-[#110e16] to-[#0c0a10]" />
         <div className="absolute inset-0 rounded-[28px] border border-fg/[0.05]" />
@@ -319,7 +319,7 @@ export function StreakFreezePrompt({ onResolved }: StreakFreezePromptProps) {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ delay: 0.3, duration: 0.4 }}
-            className="text-center text-[11px] uppercase tracking-[0.15em] text-fg/15 font-semibold mb-5"
+            className="text-center text-[11px] uppercase tracking-[0.15em] text-fg/40 font-semibold mb-5"
           >
             day streak
           </motion.p>
