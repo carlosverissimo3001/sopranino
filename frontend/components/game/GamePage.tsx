@@ -20,6 +20,7 @@ import {
 import { guessLine } from '@/lib/track-group-labels';
 import { spotifySetPath } from '@/lib/set-routes';
 import { FameTierPicker } from './FameTierPicker';
+import { FirstRoundTitle } from './FirstRoundTitle';
 import { EMPTY_ROUND, GameRoundView, type RoundData } from './GameRoundView';
 import { GameScreenError } from './GameScreenStatus';
 import { GameStatsDtoModeEnum as GameMode } from '../../sdk';
@@ -36,8 +37,13 @@ interface GamePageProps {
   deferStart?: boolean;
   /** In place of the Spotify sign-in, for a page with its own way in. */
   headerTrailing?: ReactNode;
-  /** Read by crawlers and screen readers; the round heads itself on screen. */
-  heading?: string;
+  /**
+   * Read by crawlers and screen readers; the round heads itself on screen. Only
+   * a page that waits for a tap shows it, until that tap.
+   */
+  heading?: ReactNode;
+  /** Holds the pickers back until this visitor has finished a round. */
+  newPlayer?: boolean;
   /** Keep the address on the set being played, so a reload or a share opens it. */
   syncUrl?: boolean;
   /** Under the reveal, once a round is over. */
@@ -61,6 +67,7 @@ export function GamePage({
   deferStart = false,
   headerTrailing,
   heading = 'Shuffle: guess the song from a snippet',
+  newPlayer = false,
   syncUrl = false,
   afterReveal,
   initialTrackGroupId,
@@ -139,6 +146,9 @@ export function GamePage({
   }, [previewUrl, snippetPeaks, playSnippet]);
 
   const idle = deferStart && !gameState;
+  // Not `idle` alone: that is true again for a moment between two rounds.
+  const [tapped, setTapped] = useState(false);
+  const showHeading = idle && !tapped;
 
   // A replace, not a navigation: the round carries on. It follows the song on
   // screen, so a pick waiting for the next one does not rewrite the address of
@@ -169,6 +179,7 @@ export function GamePage({
   const startFromTap = () => {
     if (isStarting) return;
     playWhenReady.current = true;
+    setTapped(true);
     start();
   };
 
@@ -193,6 +204,15 @@ export function GamePage({
       startingLine={starting ? startingLine : undefined}
       shouldShake={shouldShake}
       idle={idle}
+      idleLine={
+        // The pickers have the top of the page, so it takes the hints' row.
+        showHeading &&
+        !newPlayer && (
+          <h1 className="text-balance text-center text-base/tight font-black tracking-tighter text-fg min-[360px]:text-lg/tight sm:absolute sm:inset-x-0 sm:-top-8">
+            {heading}
+          </h1>
+        )
+      }
       audio={idle ? { ...gameAudio, playSnippet: startFromTap } : gameAudio}
       guess={{
         search: spotifySearch,
@@ -240,9 +260,16 @@ export function GamePage({
         />
       }
       title={
-        <>
+        newPlayer ? (
+          <FirstRoundTitle
+            heading={heading}
+            showHeading={showHeading}
+            round={round}
+            isOver={roundOver}
+          />
+        ) : (
           <div className="relative mb-5 flex flex-col items-center gap-3 sm:mb-8 sm:gap-4">
-            <h1 className="sr-only">{heading}</h1>
+            {!showHeading && <h1 className="sr-only">{heading}</h1>}
             {/* In the header from sm up; here on a phone, which has no room there. */}
             {playingSet && (
               <p className="text-base font-bold tracking-tight text-fg sm:hidden">
@@ -306,7 +333,7 @@ export function GamePage({
               </p>
             )}
           </div>
-        </>
+        )
       }
       reveal={
         gameState && (

@@ -1,22 +1,39 @@
 'use client';
 
+import { Fragment } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { GamePage } from '@/components/game/GamePage';
+import { useHasFinishedRound } from '@/hooks/game/useHasFinishedRound';
+import { gameInOneLine } from '@/lib/snippet-timeline';
 
 /**
  * What a visitor with no session lands on: a round they can play with one tap,
  * rather than a page about one. Nothing is started until that tap, since this
  * page is crawled and a page load must not mint a user.
  */
-export function LandingGame({ canSignIn }: { canSignIn: boolean }) {
+export function LandingGame({
+  canSignIn,
+  hasPlayed,
+}: {
+  canSignIn: boolean;
+  /** What the server read: this browser has finished a round before. */
+  hasPlayed: boolean;
+}) {
+  const newPlayer = !useHasFinishedRound(hasPlayed);
+
   return (
     <>
       <GamePage
         canSignIn={canSignIn}
         deferStart
-        heading="Sopranino: guess the song from a snippet"
+        heading={gameInOneLine().map((sentence) => (
+          <Fragment key={sentence}>
+            <span className="inline-block">{sentence}</span>{' '}
+          </Fragment>
+        ))}
+        newPlayer={newPlayer}
         headerTrailing={
           // A player with a Spotify-linked account is one tap from it here, not
           // two pages away.
