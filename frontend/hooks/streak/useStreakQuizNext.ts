@@ -11,5 +11,8 @@ export function useStreakQuizNext(opts?: { enabled?: boolean }) {
     queryFn: () => api.streakControllerGetNextQuestion(),
     enabled: opts?.enabled ?? true,
     staleTime: Infinity,
+    // Kept only while the quiz is open. Reopened from cache, it would offer
+    // the question just answered, which no longer accepts an answer.
+    gcTime: 0,
   });
 }

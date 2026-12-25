@@ -438,6 +438,8 @@ sopranino/
 
 - **Frontend** → Vercel at `sopranino.app`. HTTP calls go to `/api/*` and are rewritten to the backend, so they stay same-origin. The websocket cannot use that path - it serves `/socket.io` - so it dials `api.sopranino.app`, and `COOKIE_DOMAIN` scopes the session cookie to cover both.
 - **Backend** → Railway (Dockerized NestJS), served at `api.sopranino.app`. Postgres and Redis are provisioned add-ons; `TOKEN_ENCRYPTION_KEY` is an environment secret generated via `openssl rand -hex 32`.
+- **Health** has two addresses. `/health` answers 503 when Postgres or Redis does not, and is the one to give an uptime monitor. `/health/live` only says the process is serving, and is the one to give Railway: it restarts an instance that keeps failing, which no outage of Postgres or Redis is helped by.
+- **Shutdown** on `SIGTERM` finishes open requests and running jobs, for up to 20 seconds. The start command has to be `node dist/main` itself, since a package manager in between can swallow the signal, and Railway's draining time has to be longer than those 20 seconds.
 - **Production migrations** run via `pnpm --filter backend prisma:migrate-prod` (see `scripts/` in `backend/`), kicked off on deploy.
 
 ---

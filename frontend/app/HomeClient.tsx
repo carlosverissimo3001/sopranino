@@ -16,15 +16,18 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { useTimezoneSync } from '@/hooks/user-preferences/useTimezoneSync';
 import { useSpotifyReturnMark } from '@/hooks/auth/useSpotifyReturnMark';
 import { UnverifiedEmailBanner } from '@/components/auth/UnverifiedEmailBanner';
+import { RecapBanner } from '@/components/recap/RecapBanner';
 import { YourPlaylists } from '@/components/features/playlists/YourPlaylists';
 import { CuratedRails } from '@/components/features/track-group/CuratedRails';
 
 export function HomeClient({
   canSignIn,
   hasSession,
+  hasPlayed,
 }: {
   canSignIn: boolean;
   hasSession: boolean;
+  hasPlayed: boolean;
 }) {
   const { error } = useAuthError();
 
@@ -34,7 +37,7 @@ export function HomeClient({
   // asks for the library rather than for an account.
   const hasSpotify = !!user?.hasLinkedAccount;
 
-  useTimezoneSync({ enabled: hasSpotify });
+  useTimezoneSync({ enabled: !!user });
   useSpotifyReturnMark(hasSpotify);
 
   // Detect post-OAuth pending redirect synchronously on mount so we can
@@ -92,7 +95,7 @@ export function HomeClient({
         className="min-h-screen text-fg"
         style={{ background: 'rgb(var(--bg))' }}
       >
-        <LandingGame canSignIn={canSignIn} />
+        <LandingGame canSignIn={canSignIn} hasPlayed={hasPlayed} />
         <AppFooter />
       </main>
     );
@@ -135,6 +138,7 @@ export function HomeClient({
               transition={{ duration: 0.4 }}
               className="space-y-4 sm:space-y-6"
             >
+              <RecapBanner />
               <GameModesGallery />
 
               <YourPlaylists />

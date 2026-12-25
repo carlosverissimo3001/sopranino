@@ -179,6 +179,7 @@ export function mapGameSession(
     guesses: mapGuesses(data.guesses),
     trackGroupId: toUndefinedIfNull(data.trackGroupId),
     fameTier: toUndefinedIfNull(data.fameTier),
+    dailyDate: toUndefinedIfNull(data.dailyDate),
     choiceTrackIds: data.choiceTrackIds ?? [],
     ...incMap(data, 'track', mapTrack),
   };

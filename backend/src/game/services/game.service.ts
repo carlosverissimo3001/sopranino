@@ -7,6 +7,7 @@ import { TrackService } from '@/track/services/track.service';
 import { AuthService } from '@auth/services/auth.service';
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -25,6 +26,7 @@ import { ChoiceService } from './choice.service';
 import { AppLoggerService } from '../../logger/logger.service';
 import { StreakService } from '../../streak/services/streak.service';
 import { TrackMetadataVo } from '../../track/vo/track-metadata.vo';
+import { dailyDateIn } from '../../daily/utils/daily-date';
 import { UserPreferencesService } from '../../user-preferences/services/user-preferences.service';
 import { GuessResult, MAX_ROUNDS, ROUND_DURATIONS } from '../consts';
 import { PlayedTodayDto } from '../dto/daily/played-today.dto';
@@ -44,6 +46,7 @@ import { GuessDto } from '../dto/guess/guess.dto';
 import { GameStatsDto } from '../dto/stats/game-stats.dto';
 import { GetStatsDto } from '../dto/stats/get-stats.dto';
 import { GameSessionRepository } from '../repositories/game-session.repository';
+import { assertRoundIsCurrent } from '../utils/guess-round';
 import { mapToGameStateDto } from '../utils/game-state-mapper';
 import {
   addGuessToHistory,
@@ -94,10 +97,15 @@ export class GameService {
     sessionId: string,
     params: StartGameDto,
   ): Promise<GameStateDto> {
-    const { playlistId, trackGroupId, mode, fameTier } = params;
+    const { playlistId, trackGroupId, mode, fameTier, timezone } = params;
     const user = await this.authService.getUserBySessionId(sessionId);
     const userId = user.id;
 
+    // A first daily is often a player's first request, before anything has
+    // told us where they are, and it is the date there that picks the song.
+    if (mode === GameMode.DAILY && timezone) {
+      await this.userPreferencesService.setTimezone(userId, timezone);
+    }
     const userTimezone =
       await this.userPreferencesService.getUserTimezone(userId);
 
@@ -146,7 +154,7 @@ export class GameService {
     // The daily is one song a day for everyone, so it never looks at whose
     // library this is.
     if (mode === GameMode.DAILY) {
-      return this.startDailyGame(userId);
+      return this.startDailyGame(userId, dailyDateIn(userTimezone));
     }
 
     // A group is the pool narrowed to a set someone chose, so it takes the
@@ -204,12 +212,16 @@ export class GameService {
   }
 
   /**
-   * The same track for everyone on the same UTC day. Whether the player has a
+   * The same track for everyone on the same date. Whether the player has a
    * Spotify library makes no difference, which is what lets a result be
-   * compared at all.
+   * compared at all. The date is the player's own, so the song turns over at
+   * their midnight, when the countdown and the streak do.
    */
-  private async startDailyGame(userId: string): Promise<GameStateDto> {
-    const track = await this.dailyTrackService.today();
+  private async startDailyGame(
+    userId: string,
+    dailyDate: Date,
+  ): Promise<GameStateDto> {
+    const track = await this.dailyTrackService.trackForDay(dailyDate);
     const previewUrl = await this.trackService.resolvePreview(track);
     if (!previewUrl) {
       throw new BadRequestException(
@@ -217,14 +229,11 @@ export class GameService {
       );
     }
 
-    const game = await this.gameSessionRepository.createSession({
-      user: { connect: { id: userId } },
+    const game = await this.gameSessionRepository.createDailySession({
+      userId,
+      trackId: track.id,
       playlistId: POOL_PLAYLIST_ID,
-      mode: GameMode.DAILY,
-      track: { connect: { id: track.id } },
-      currentRound: 0,
-      guesses: [],
-      status: GameStatus.PLAYING,
+      dailyDate,
     });
 
     this.trackService.enrichInBackground(track);
@@ -475,6 +484,10 @@ export class GameService {
       throw new NotFoundException('Game session not found');
     }
 
+    // Before the check below: the guess that ended the game is the likeliest to
+    // be sent twice, and its sender should be shown the result, not an error.
+    assertRoundIsCurrent(guess.round, game.currentRound);
+
     if (game.status !== GameStatus.PLAYING) {
       throw new BadRequestException('Game is already over');
     }
@@ -521,6 +534,31 @@ export class GameService {
     const nextRound = game.currentRound + 1;
     const { status, gameOver } = calculateNextState(result, nextRound);
 
+    const choiceTrackIds =
+      !gameOver &&
+      nextRound === MAX_ROUNDS - 1 &&
+      game.choiceTrackIds.length === 0
+        ? await this.choiceService.pickChoiceIds(game, track)
+        : undefined;
+
+    // The write claims the round before anything else counts it. A guess
+    // that lost the race throws here, so it neither records stats nor tells
+    // its caller whether it was right.
+    const claimed = await this.gameSessionRepository.updateSessionProgress(
+      gameSessionId,
+      {
+        fromRound: game.currentRound,
+        currentRound: nextRound,
+        guesses: updatedGuesses,
+        status,
+        completedAt: gameOver ? new Date() : undefined,
+        choiceTrackIds,
+      },
+    );
+    if (!claimed) {
+      throw new ConflictException('This round was already answered');
+    }
+
     if (gameOver && game.userId) {
       const lastGameRound =
         result === GuessResult.Correct ? game.currentRound : nextRound;
@@ -529,23 +567,9 @@ export class GameService {
         userId: game.userId,
         lastGameRound,
         mode: game.mode,
+        dailyDate: game.dailyDate,
       });
     }
-
-    const choiceTrackIds =
-      !gameOver &&
-      nextRound === MAX_ROUNDS - 1 &&
-      game.choiceTrackIds.length === 0
-        ? await this.choiceService.pickChoiceIds(game, track)
-        : undefined;
-
-    await this.gameSessionRepository.updateSessionProgress(gameSessionId, {
-      currentRound: nextRound,
-      guesses: updatedGuesses,
-      status,
-      completedAt: gameOver ? new Date() : undefined,
-      choiceTrackIds,
-    });
 
     const hints =
       !gameOver && track.previewUrl
@@ -697,7 +721,9 @@ export class GameService {
     const guessPattern = guesses.map((g) => guessToEmoji(g.result)).join('');
     const isWin = game.status === GameStatus.WON;
 
-    const dateSource = game.completedAt ?? game.createdAt;
+    // The date whose song it was, so a round that ran past midnight still
+    // shares the number of the song it played.
+    const dateSource = game.dailyDate ?? game.completedAt ?? game.createdAt;
     const gameNum = gameNumberFromDate(dateSource);
     // FRONTEND_URL, not an APP_URL of its own: CORS already refuses every
     // request unless it is set, so it cannot be missing in a deployment that

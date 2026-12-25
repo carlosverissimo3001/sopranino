@@ -63,6 +63,8 @@ export * from './PlaylistSortBy';
 export * from './QuizNextResponseDto';
 export * from './QuizQuestionDto';
 export * from './QuizResultDto';
+export * from './RecapArtistDto';
+export * from './RecapDto';
 export * from './RequestEmailChangeControllerDto';
 export * from './RequestPasswordResetDto';
 export * from './RoomDto';

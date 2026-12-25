@@ -19,7 +19,7 @@ export function StreakFreezeCard({ openQuiz = false }: StreakFreezeCardProps) {
   const { data: status } = useStreakStatus();
   const [showQuiz, setShowQuiz] = useState(openQuiz);
 
-  if (!status?.isTrusted) return null;
+  if (!status) return null;
 
   return (
     <AnimatePresence mode="wait">

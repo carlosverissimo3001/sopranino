@@ -12,6 +12,7 @@ import {
   NotFoundException,
   BadRequestException,
   ForbiddenException,
+  ConflictException,
 } from '@nestjs/common';
 import { GameStatus, RoomStatus, TrackGroupType } from '@prisma/client';
 import { MultiplayerGameService } from './multiplayer-game.service';
@@ -192,6 +193,8 @@ describe('MultiplayerGameService', () => {
       HOST_USER_ID,
       PLAYER_USER_ID,
     ]);
+    // A guess claims its round unless a case says another got there first.
+    mockGameSessionRepository.updateSessionProgress.mockResolvedValue(true);
   });
 
   describe('getRoundState', () => {
@@ -451,9 +454,7 @@ describe('MultiplayerGameService', () => {
       mockGameSessionRepository.findActiveSession.mockResolvedValue(
         makeSession(),
       );
-      mockGameSessionRepository.updateSessionProgress.mockResolvedValue(
-        undefined,
-      );
+      mockGameSessionRepository.updateSessionProgress.mockResolvedValue(true);
       mockGameSessionRepository.countCompletedByPlayer.mockResolvedValue(
         completedBy(0, 0),
       );
@@ -467,6 +468,42 @@ describe('MultiplayerGameService', () => {
         'rp-host',
         6, // First guess correct = 6 points
       );
+    });
+
+    it('refuses a guess for a round of the song already played', async () => {
+      mockAuthService.getUserBySessionId.mockResolvedValue({
+        id: HOST_USER_ID,
+      });
+      mockRoomRepository.findById.mockResolvedValue(makeRoom());
+      mockGameSessionRepository.findActiveSession.mockResolvedValue({
+        ...makeSession(),
+        currentRound: 2,
+      });
+      mockGameSessionRepository.updateSessionProgress.mockClear();
+
+      await expect(
+        service.submitGuess(HOST_SESSION, ROOM_ID, { ...guessDto, round: 1 }),
+      ).rejects.toThrow(ConflictException);
+      expect(
+        mockGameSessionRepository.updateSessionProgress,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('scores a correct guess once, however many copies are sent at once', async () => {
+      mockAuthService.getUserBySessionId.mockResolvedValue({
+        id: HOST_USER_ID,
+      });
+      mockRoomRepository.findById.mockResolvedValue(makeRoom());
+      mockGameSessionRepository.findActiveSession.mockResolvedValue(
+        makeSession(),
+      );
+      // Another copy of the guess claimed the round first.
+      mockGameSessionRepository.updateSessionProgress.mockResolvedValue(false);
+
+      await expect(
+        service.submitGuess(HOST_SESSION, ROOM_ID, guessDto),
+      ).rejects.toThrow(ConflictException);
+      expect(mockRoomRepository.addToPlayerScore).not.toHaveBeenCalled();
     });
 
     it('should accept a skip without updating score', async () => {

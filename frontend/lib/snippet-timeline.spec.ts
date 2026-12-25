@@ -2,6 +2,7 @@ import {
   FULL_SNIPPET,
   SNIPPET_STEPS,
   formatSeconds,
+  gameInOneLine,
   snippetSeconds,
 } from './snippet-timeline';
 
@@ -35,5 +36,24 @@ describe('formatSeconds', () => {
 
   it('rounds away floating point noise', () => {
     expect(formatSeconds(0.1000000000001)).toBe('0.1s');
+  });
+});
+
+describe('gameInOneLine', () => {
+  it('says what the game does today', () => {
+    expect(gameInOneLine().join(' ')).toBe(
+      "You'll hear 0.1 seconds. Name the song. Six tries, each one longer.",
+    );
+  });
+
+  it('follows the rounds when they change', () => {
+    expect(gameInOneLine([0.5, 2, 5]).join(' ')).toBe(
+      "You'll hear 0.5 seconds. Name the song. Three tries, each one longer.",
+    );
+  });
+
+  it('is true that each try is longer than the one before', () => {
+    const sorted = [...new Set(SNIPPET_STEPS)].sort((a, b) => a - b);
+    expect([...SNIPPET_STEPS]).toEqual(sorted);
   });
 });

@@ -67,12 +67,6 @@ export interface StreakStatusDto {
      * @memberof StreakStatusDto
      */
     freezeCost: number;
-    /**
-     * Whether the user is trusted (can earn freezes)
-     * @type {boolean}
-     * @memberof StreakStatusDto
-     */
-    isTrusted: boolean;
 }
 
 /**
@@ -87,7 +81,6 @@ export function instanceOfStreakStatusDto(value: object): value is StreakStatusD
     if (!('gapDays' in value) || value['gapDays'] === undefined) return false;
     if (!('freezesAvailable' in value) || value['freezesAvailable'] === undefined) return false;
     if (!('freezeCost' in value) || value['freezeCost'] === undefined) return false;
-    if (!('isTrusted' in value) || value['isTrusted'] === undefined) return false;
     return true;
 }
 
@@ -109,7 +102,6 @@ export function StreakStatusDtoFromJSONTyped(json: any, ignoreDiscriminator: boo
         'gapDays': json['gapDays'],
         'freezesAvailable': json['freezesAvailable'],
         'freezeCost': json['freezeCost'],
-        'isTrusted': json['isTrusted'],
     };
 }
 
@@ -132,7 +124,6 @@ export function StreakStatusDtoToJSONTyped(value?: StreakStatusDto | null, ignor
         'gapDays': value['gapDays'],
         'freezesAvailable': value['freezesAvailable'],
         'freezeCost': value['freezeCost'],
-        'isTrusted': value['isTrusted'],
     };
 }
 

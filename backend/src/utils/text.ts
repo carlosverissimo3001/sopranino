@@ -1,3 +1,12 @@
+// A guess is text from outside, so this must not be slow on a hostile one: it
+// takes a few brackets, not any number, and never reads past the next opener.
+const TRAILING_BRACKETS = /(?:\s*(?:\([^()]*\)|\[[^[\]]*\])){1,4}\s*$/;
+
+/** A title that is nothing but a suffix, "(Intro)" or "???", is the title. */
+function stripUnlessAll(value: string, suffix: RegExp): string {
+  return value.replace(suffix, '').trim() || value;
+}
+
 /**
  * Strip common version suffixes from a track name so "With Or Without You - Live From Paris"
  * or "Song (Remix)" matches the base "With Or Without You" / "Song".
@@ -7,16 +16,16 @@ export function normalizeTrackNameForMatch(value: string): string {
     return '';
   }
   let s = value.trim();
-  // Strip trailing parenthetical e.g. "(Remix)", "(Live)", "(Single Version)", "(Radio Edit)"
-  s = s.replace(/\s*\([^)]*\)\s*$/i, '').trim();
+  // Strip trailing brackets, e.g. "(Remix)", "[Live]", "(Radio Edit) [Remastered]"
+  s = stripUnlessAll(s, TRAILING_BRACKETS);
   // Strip trailing " - ..." e.g. " - Live From Paris", " - Single Version", " - Remix"
-  s = s.replace(/\s+-\s+.*$/, '').trim();
+  s = stripUnlessAll(s, /\s+-\s+.*$/);
   // One more pass for "Title (Year Remaster) - Live"
-  s = s.replace(/\s*\([^)]*\)\s*$/i, '').trim();
+  s = stripUnlessAll(s, TRAILING_BRACKETS);
   // Trailing punctuation, which stripping a suffix can leave on one side only:
   // "I Knew You Were Trouble." against "I Knew You Were Trouble (Taylor's
   // Version)" differs by a single full stop once the parenthetical is gone.
-  s = s.replace(/[.,!?;:]+$/, '').trim();
+  s = stripUnlessAll(s, /[.,!?;:]+$/);
   return normalizeText(s);
 }
 
@@ -69,4 +78,26 @@ export function normalizeLoose(value: string): string {
     .replace(/\p{Diacritic}/gu, '')
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
+}
+
+/**
+ * One spelling for names that two catalogues write differently: "Don’t" and
+ * "Don't", "Beyoncé" and "Beyonce", "Simon & Garfunkel" and "Simon and
+ * Garfunkel". Unlike `normalizeLoose`, it never folds two different names
+ * together to get there. Accents only go from Latin and Greek letters, because
+ * in other scripts the same marks tell one letter from another (は and ば), and
+ * symbols stay, because some names are only told apart by theirs ("+", "÷").
+ */
+export function foldForMatch(value: string): string {
+  const plain = normalizeText(value).toLowerCase();
+  const folded = plain
+    .normalize('NFD')
+    .replace(/([\p{Script=Latin}\p{Script=Greek}])\p{M}+/gu, '$1')
+    .normalize('NFC')
+    .replace(/['’‘ʼ`´′]/g, '')
+    .replace(/&/g, ' and ')
+    .replace(/[^\p{L}\p{M}\p{N}\p{S}]+/gu, ' ')
+    .trim();
+  // "!!!" and "???" have nothing left, and would otherwise equal each other.
+  return folded || plain;
 }

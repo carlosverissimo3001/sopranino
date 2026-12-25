@@ -90,7 +90,9 @@ export function ResultsHeader({
       {personalScore !== undefined && (
         <p className="mt-2 text-sm text-fg/40">
           Your score:{' '}
-          <span className="font-semibold text-[#1DB954]">{personalScore}</span>
+          <span className="font-semibold text-spotify-green">
+            {personalScore}
+          </span>
         </p>
       )}
     </header>

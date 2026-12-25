@@ -88,6 +88,12 @@ model GameSession {
 
   choiceTrackIds String[] @default([]) @map("choice_track_ids")
 
+  /// For a daily, the date whose song it is: the player's own calendar date
+  /// when they started it. One daily per player per date, so a second tab, a
+  /// double tap or a changed timezone cannot play the same date twice. Null
+  /// for every other mode, and Postgres never counts two nulls as a clash.
+  dailyDate DateTime? @map("daily_date") @db.Date
+
   multiplayerRoomId String?          @map("multiplayer_room_id")
   multiplayerRoom   MultiplayerRoom? @relation(fields: [multiplayerRoomId], references: [id], onDelete: SetNull)
 
@@ -99,6 +105,7 @@ model GameSession {
   @@index([userId, mode])
   @@index([userId, createdAt])
   @@index([multiplayerRoomId])
+  @@unique([userId, dailyDate])
   @@map("game_sessions")
 }
 

@@ -1,4 +1,3 @@
-export const SEARCH_API_URL = 'https://api.deezer.com/search';
 export const SEARCH_TIMEOUT_MS = 4000;
 /** Over-fetched because variants of one recording collapse into a single option. */
 export const SEARCH_FETCH_LIMIT = 25;

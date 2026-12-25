@@ -29,6 +29,7 @@ describe('RoomService', () => {
     emitRoomUpdate: jest.fn(),
     emitPlayerRoundComplete: jest.fn(),
     emitPlayerRemoved: jest.fn(),
+    playerLeft: jest.fn(),
   };
 
   const makeRoom = (overrides?: Record<string, unknown>) => ({
@@ -1037,6 +1038,10 @@ describe('RoomService', () => {
         PLAYER_USER_ID,
       );
       expect(mockRoomRepository.updateStatus).not.toHaveBeenCalled();
+      expect(mockRoomsGateway.playerLeft).toHaveBeenCalledWith(
+        ROOM_ID,
+        PLAYER_USER_ID,
+      );
     });
 
     it('should throw BadRequestException when user is not in room', async () => {

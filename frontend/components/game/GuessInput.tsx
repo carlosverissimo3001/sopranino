@@ -173,7 +173,7 @@ export function GuessInput({
                   {choice.name}
                 </p>
                 <p
-                  className={`truncate pr-5 text-xs sm:text-sm ${isSelected ? 'text-amber-200/80' : 'text-fg/50'}`}
+                  className={`truncate pr-5 text-xs sm:text-sm ${isSelected ? 'text-amber-200 dark:text-amber-200/80' : 'text-fg/50'}`}
                 >
                   {choice.artist}
                 </p>

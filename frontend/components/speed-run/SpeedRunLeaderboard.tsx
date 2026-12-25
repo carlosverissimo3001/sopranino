@@ -36,18 +36,18 @@ const PODIUM_STYLES: Record<
   1: {
     ring: 'ring-amber-400/40',
     bg: 'bg-gradient-to-br from-amber-400/30 to-amber-500/15 border-amber-500/40 dark:from-amber-400/15 dark:to-amber-600/5 dark:border-amber-400/25',
-    text: 'text-amber-600 dark:text-amber-300',
+    text: 'text-amber-700 dark:text-amber-300',
     icon: Crown,
   },
   2: {
     ring: 'ring-slate-300/30',
-    bg: 'bg-gradient-to-br from-slate-400/25 to-slate-500/12 border-slate-400/45 dark:from-slate-300/10 dark:to-slate-400/5 dark:border-slate-400/20',
+    bg: 'bg-gradient-to-br from-slate-400/25 to-slate-500/[0.12] border-slate-400/45 dark:from-slate-300/10 dark:to-slate-400/5 dark:border-slate-400/20',
     text: 'text-slate-600 dark:text-slate-300',
     icon: Medal,
   },
   3: {
     ring: 'ring-orange-700/30',
-    bg: 'bg-gradient-to-br from-orange-600/25 to-orange-700/12 border-orange-700/40 dark:from-orange-700/12 dark:to-orange-800/5 dark:border-orange-700/20',
+    bg: 'bg-gradient-to-br from-orange-600/25 to-orange-700/[0.12] border-orange-700/40 dark:from-orange-700/[0.12] dark:to-orange-800/5 dark:border-orange-700/20',
     text: 'text-orange-700 dark:text-orange-400',
     icon: Medal,
   },
@@ -66,7 +66,7 @@ function RankBadge({ rank }: { rank: number }) {
     );
   }
   return (
-    <div className="w-8 h-8 rounded-full flex items-center justify-center bg-fg/[0.04] border border-fg/8">
+    <div className="w-8 h-8 rounded-full flex items-center justify-center bg-fg/[0.04] border border-fg/[0.08]">
       <span className="text-xs font-black tabular-nums text-fg/40">{rank}</span>
     </div>
   );
@@ -89,12 +89,12 @@ function LeaderboardRow({
           ? 'bg-spotify-green/[0.12] border-spotify-green/40 dark:bg-spotify-green/[0.06] dark:border-spotify-green/20 shadow-[0_0_20px_rgba(30,215,96,0.06)]'
           : isPodium
             ? `${podiumStyle!.bg}`
-            : 'bg-fg/[0.04] border-fg/12 dark:bg-fg/[0.02] dark:border-fg/6 hover:border-fg/20 dark:hover:border-fg/12'
+            : 'bg-fg/[0.04] border-fg/[0.12] dark:bg-fg/[0.02] dark:border-fg/[0.06] hover:border-fg/20 dark:hover:border-fg/[0.12]'
       }`}
     >
       <RankBadge rank={entry.rank} />
 
-      <div className="w-9 h-9 rounded-full overflow-hidden bg-fg/[0.06] border border-fg/8 shrink-0">
+      <div className="w-9 h-9 rounded-full overflow-hidden bg-fg/[0.06] border border-fg/[0.08] shrink-0">
         {entry.isHidden ? (
           <div className="w-full h-full flex items-center justify-center text-fg/25">
             <EyeOff className="w-4 h-4" />
@@ -175,7 +175,7 @@ function LeaderboardSkeleton() {
       {Array.from({ length: 8 }).map((_, i) => (
         <div
           key={i}
-          className="animate-pulse flex items-center gap-3 px-4 py-3 rounded-2xl border bg-fg/[0.02] border-fg/6"
+          className="animate-pulse flex items-center gap-3 px-4 py-3 rounded-2xl border bg-fg/[0.02] border-fg/[0.06]"
         >
           <div className="w-8 h-8 rounded-full bg-fg/[0.06] shrink-0" />
           <div className="w-9 h-9 rounded-full bg-fg/[0.06] shrink-0" />
@@ -241,7 +241,7 @@ export function SpeedRunLeaderboard() {
 
       {/* Period Tabs */}
       <div className="flex justify-center">
-        <div className="flex items-center gap-1 p-1 rounded-xl bg-fg/[0.03] border border-fg/8">
+        <div className="flex items-center gap-1 p-1 rounded-xl bg-fg/[0.03] border border-fg/[0.08]">
           {PERIODS.map((p) => {
             const isActive = period === p.value;
             return (
@@ -263,7 +263,7 @@ export function SpeedRunLeaderboard() {
       </div>
 
       <div className="flex justify-center">
-        <div className="flex items-center gap-1 p-1 rounded-full bg-fg/[0.03] border border-fg/8">
+        <div className="flex items-center gap-1 p-1 rounded-full bg-fg/[0.03] border border-fg/[0.08]">
           {DIFFICULTIES.map((d) => {
             const isActive = difficulty === d.value;
             return (
@@ -330,7 +330,7 @@ export function SpeedRunLeaderboard() {
               <div className="flex items-center gap-3 px-4 py-3 rounded-2xl border bg-spotify-green/[0.12] border-spotify-green/40 dark:bg-spotify-green/[0.06] dark:border-spotify-green/20 shadow-[0_0_20px_rgba(30,215,96,0.06)]">
                 <RankBadge rank={userEntry.rank} />
 
-                <div className="w-9 h-9 rounded-full overflow-hidden bg-fg/[0.06] border border-fg/8 shrink-0">
+                <div className="w-9 h-9 rounded-full overflow-hidden bg-fg/[0.06] border border-fg/[0.08] shrink-0">
                   {user?.avatarUrl ? (
                     <Image
                       src={user.avatarUrl}

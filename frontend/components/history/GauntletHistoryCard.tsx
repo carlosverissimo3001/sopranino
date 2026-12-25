@@ -234,7 +234,7 @@ export function GauntletHistoryCard({
                           </div>
                         </div>
                         {isEndingTrack && (
-                          <span className="text-[9px] font-bold text-red-400/70 whitespace-nowrap">
+                          <span className="text-[9px] font-bold text-red-400 dark:text-red-400/70 whitespace-nowrap">
                             Lost
                           </span>
                         )}

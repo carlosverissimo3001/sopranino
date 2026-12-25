@@ -1,6 +1,8 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { GameStatus } from '@prisma/client';
 import { PrismaService } from '@prisma/prisma.service';
 import { Transactional } from '@transaction/transactional.decorator';
+import { MAX_FREEZES } from '../../consts';
 
 // Note(Charly): A lot of raw prisma calls in a non-repo file
 // not ideal, we should be injecting gameSessionRepo, gauntletRepo...
@@ -32,6 +34,7 @@ export class AccountMergeService {
 
     await this.mergeStats(sourceUserId, survivorUserId);
     await this.mergeRoomPlayers(sourceUserId, survivorUserId);
+    await this.releaseSharedDailies(sourceUserId, survivorUserId);
 
     await this.prismaService.gameSession.updateMany({
       where: { userId: sourceUserId },
@@ -49,9 +52,25 @@ export class AccountMergeService {
       data: { hostId: survivorUserId },
     });
 
+    // Cascades off the player too, and the history shows the days it covered.
+    await this.prismaService.streakFreezeUsage.updateMany({
+      where: { userId: sourceUserId },
+      data: { userId: survivorUserId },
+    });
+
+    // Freezes are earned by playing, by anyone, so they come along, but at most
+    // one for each question the survivor has not had. A question earns one
+    // freeze, and without the limit a fresh guest could answer the same ones
+    // again and refill the account by signing in. isTrusted and isAdmin are
+    // granted, and stay behind with the source row.
+    const newQuestions = source.answeredQuestionIds.filter(
+      (id) => !survivor.answeredQuestionIds.includes(id),
+    );
+    const carried = Math.min(source.streakFreezes, newQuestions.length);
     await this.prismaService.user.update({
       where: { id: survivorUserId },
       data: {
+        streakFreezes: Math.min(survivor.streakFreezes + carried, MAX_FREEZES),
         answeredQuestionIds: Array.from(
           new Set([
             ...survivor.answeredQuestionIds,
@@ -61,8 +80,6 @@ export class AccountMergeService {
       },
     });
 
-    // StreakFreezeUsage needs nothing: it cascades, and only a trusted user
-    // can have any, which a credential-free row never is.
     await this.prismaService.user.delete({ where: { id: sourceUserId } });
   }
 
@@ -191,6 +208,53 @@ export class AccountMergeService {
     await this.prismaService.stats.deleteMany({
       where: { userId: sourceUserId },
     });
+  }
+
+  /**
+   * One daily per player per date: @@unique([userId, dailyDate]). Where both
+   * played the same one, a finished game keeps the date over an open one, and
+   * otherwise the survivor's does. The other stays in the history without it,
+   * and is closed if it was open: finishing it later would count a second game
+   * for a date that already has one.
+   */
+  private async releaseSharedDailies(
+    sourceUserId: string,
+    survivorUserId: string,
+  ): Promise<void> {
+    const sourceDailies = await this.prismaService.gameSession.findMany({
+      where: { userId: sourceUserId, dailyDate: { not: null } },
+      select: { id: true, dailyDate: true, status: true },
+    });
+    if (sourceDailies.length === 0) return;
+
+    const survivorDailies = await this.prismaService.gameSession.findMany({
+      where: {
+        userId: survivorUserId,
+        dailyDate: { in: sourceDailies.map((game) => game.dailyDate!) },
+      },
+      select: { id: true, dailyDate: true, status: true },
+    });
+
+    for (const mine of survivorDailies) {
+      const theirs = sourceDailies.find(
+        (game) => game.dailyDate!.getTime() === mine.dailyDate!.getTime(),
+      )!;
+      const loser =
+        mine.status === GameStatus.PLAYING &&
+        theirs.status !== GameStatus.PLAYING
+          ? mine
+          : theirs;
+
+      await this.prismaService.gameSession.update({
+        where: { id: loser.id },
+        data: {
+          dailyDate: null,
+          ...(loser.status === GameStatus.PLAYING && {
+            status: GameStatus.ABANDONED,
+          }),
+        },
+      });
+    }
   }
 
   /** A player cannot be in a room twice: @@unique([roomId, userId]). */

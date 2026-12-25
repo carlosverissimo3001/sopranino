@@ -81,6 +81,8 @@ export function useGauntletRun() {
   });
 
   const guessMutation = useMutation({
+    // A second copy would be marked against the next song, and end the run.
+    retry: false,
     mutationFn: async (params: GuessParams) => {
       if (!state.runId) throw new Error('No active run');
       try {

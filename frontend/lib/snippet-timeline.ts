@@ -18,3 +18,20 @@ export function snippetSeconds(round: number): number {
 export function formatSeconds(seconds: number): string {
   return `${Number.isInteger(seconds) ? seconds : seconds.toFixed(1)}s`;
 }
+
+const COUNT_WORDS = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven'];
+
+/**
+ * The whole game, for somebody who has never played it. Sentence by sentence,
+ * so that a narrow screen breaks the line between them.
+ */
+export function gameInOneLine(
+  steps: readonly number[] = SNIPPET_STEPS,
+): string[] {
+  const tries = COUNT_WORDS[steps.length - 1] ?? steps.length;
+  return [
+    `You'll hear ${steps[0]} seconds.`,
+    'Name the song.',
+    `${tries} tries, each one longer.`,
+  ];
+}

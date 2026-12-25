@@ -14,6 +14,9 @@ export const TRACK_PREVIEW_CACHE_TTL = 86400; // 24 hours in seconds
 export const TRACK_PREVIEW_CACHE_PREFIX = 'track_preview:';
 export const LIKED_SONGS_ID_SUFFIX = '-liked-songs';
 
+/** The most streak freezes a player can hold at once. */
+export const MAX_FREEZES = 5;
+
 // Playlist & Spotify caching
 export const PLAYLIST_CACHE_PREFIX = 'playlists:';
 export const PLAYLIST_META_CACHE_PREFIX = 'playlist_meta:';
@@ -218,3 +221,15 @@ export const CHAT_STRIKE_PREFIX = 'room:chat-strikes:';
 export const TRACK_ARTISTS_PREFIX = 'track:artists:';
 export const TRACK_ARTISTS_TTL = 30 * 24 * 60 * 60;
 export const TRACK_ARTISTS_TIMEOUT_MS = 1500;
+
+/**
+ * How long Postgres and Redis each get to answer a health check. Well under the
+ * timeout of any monitor asking, so a hung one is reported rather than guessed.
+ */
+export const HEALTH_TIMEOUT_MS = 2_000;
+
+/**
+ * The longest a stopping instance may take to finish what it is doing. The
+ * host has to wait at least this long before it kills the process.
+ */
+export const SHUTDOWN_DEADLINE_MS = 20_000;

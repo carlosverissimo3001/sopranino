@@ -72,6 +72,7 @@ All URIs are relative to *http://localhost*
 | [**playlistImportControllerLeave**](ApiApi.md#playlistimportcontrollerleave) | **DELETE** /me/imports/{trackGroupId} | Remove an import from this player |
 | [**playlistImportControllerQuota**](ApiApi.md#playlistimportcontrollerquota) | **GET** /me/imports/quota | Playlist reads left in the player\&#39;s day |
 | [**playlistImportControllerRefresh**](ApiApi.md#playlistimportcontrollerrefresh) | **POST** /me/imports/{trackGroupId}/refresh | Read an imported playlist again |
+| [**recapControllerGet**](ApiApi.md#recapcontrollerget) | **GET** /me/recap | The player\&#39;s year, across every mode |
 | [**searchControllerSearchTracks**](ApiApi.md#searchcontrollersearchtracks) | **GET** /search/tracks | Search tracks (for game guess options) |
 | [**streakControllerGetNextQuestion**](ApiApi.md#streakcontrollergetnextquestion) | **GET** /streak/quiz/next | Get the next unanswered quiz question |
 | [**streakControllerGetStatus**](ApiApi.md#streakcontrollergetstatus) | **GET** /streak/status | Get streak status including freeze info |
@@ -4728,6 +4729,67 @@ example().catch(console.error);
 | Status code | Description | Response headers |
 |-------------|-------------|------------------|
 | **201** |  |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## recapControllerGet
+
+> RecapDto recapControllerGet()
+
+The player\&#39;s year, across every mode
+
+### Example
+
+```ts
+import {
+  Configuration,
+  ApiApi,
+} from '';
+import type { RecapControllerGetRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const config = new Configuration({ 
+    // To configure API key authorization: cookie
+    apiKey: "YOUR API KEY",
+  });
+  const api = new ApiApi(config);
+
+  try {
+    const data = await api.recapControllerGet();
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+This endpoint does not need any parameter.
+
+### Return type
+
+[**RecapDto**](RecapDto.md)
+
+### Authorization
+
+[cookie](../README.md#cookie)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: `application/json`
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** |  |  -  |
 
 [[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
 

@@ -25,7 +25,7 @@ export function UnverifiedEmailBanner({
 
   return (
     <div className="mx-auto mb-4 flex w-full max-w-2xl flex-col gap-2 rounded-xl border border-amber-500/25 bg-amber-500/[0.07] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-      <p className="text-[13px] leading-relaxed text-amber-200/80">
+      <p className="text-[13px] leading-relaxed text-amber-200 dark:text-amber-200/80">
         {sent
           ? `Link sent to ${user.email}. Check your spam folder if it does not turn up.`
           : 'Confirm your email so you can reset your password if you ever forget it.'}
@@ -50,7 +50,7 @@ export function UnverifiedEmailBanner({
           type="button"
           onClick={() => setDismissed(true)}
           aria-label="Dismiss"
-          className="cursor-pointer text-xs text-amber-200/40 hover:text-amber-200/70"
+          className="cursor-pointer text-xs text-amber-200 hover:underline dark:text-amber-200/60"
         >
           Not now
         </button>

@@ -7,7 +7,6 @@ import {
 } from '@nestjs/swagger';
 import { SessionId } from '@utils/decorators/sessionId.decorator';
 import { SessionGuard } from '@utils/guards/session-guard';
-import { TrustedUserGuard } from '@utils/guards/trusted-user-guard';
 import { QuizNextResponseDto } from '../dto/quiz-question.dto';
 import { QuizResultDto } from '../dto/quiz-result.dto';
 import { StreakStatusDto } from '../dto/streak-status.dto';
@@ -33,7 +32,6 @@ export class StreakController {
   }
 
   @Post('use-freeze')
-  @UseGuards(TrustedUserGuard)
   @ApiCookieAuth()
   @ApiOperation({ summary: 'Apply streak freezes to bridge a gap' })
   @ApiResponse({ status: 200, type: StreakStatusDto })
@@ -42,7 +40,6 @@ export class StreakController {
   }
 
   @Get('quiz/next')
-  @UseGuards(TrustedUserGuard)
   @ApiCookieAuth()
   @ApiOperation({ summary: 'Get the next unanswered quiz question' })
   @ApiResponse({ status: 200, type: QuizNextResponseDto })
@@ -53,7 +50,6 @@ export class StreakController {
   }
 
   @Post('quiz/answer')
-  @UseGuards(TrustedUserGuard)
   @ApiCookieAuth()
   @ApiOperation({ summary: 'Submit a quiz answer to earn a streak freeze' })
   @ApiResponse({ status: 200, type: QuizResultDto })

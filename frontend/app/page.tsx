@@ -1,7 +1,7 @@
 import { cookies } from 'next/headers';
 import { HomeClient } from './HomeClient';
 import { StructuredData } from '@/components/seo/StructuredData';
-import { SESSION_COOKIE_NAME } from '@/lib/cookies';
+import { PLAYED_COOKIE_NAME, SESSION_COOKIE_NAME } from '@/lib/cookies';
 import { canSignInWithSpotify } from '@/lib/can-sign-in';
 
 export default async function Home() {
@@ -17,7 +17,11 @@ export default async function Home() {
   return (
     <>
       <StructuredData />
-      <HomeClient canSignIn={canSignIn} hasSession={hasSession} />
+      <HomeClient
+        canSignIn={canSignIn}
+        hasSession={hasSession}
+        hasPlayed={jar.has(PLAYED_COOKIE_NAME)}
+      />
     </>
   );
 }

@@ -10,6 +10,7 @@ Name | Type
 `trackGroupId` | string
 `fameTier` | [FameTier](FameTier.md)
 `mode` | string
+`timezone` | string
 
 ## Example
 
@@ -22,6 +23,7 @@ const example = {
   "trackGroupId": null,
   "fameTier": null,
   "mode": null,
+  "timezone": America/New_York,
 } satisfies StartGameDto
 
 console.log(example)

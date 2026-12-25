@@ -6,6 +6,10 @@ export const PREVIEW_NOT_FOUND = 'NOT_FOUND';
 export const PREVIEW_LOOKUP_TIMEOUT_MS = 5000;
 
 export const ITUNES_SEARCH_URL = 'https://itunes.apple.com/search';
-export const DEEZER_SEARCH_URL = 'https://api.deezer.com/search';
-export const DEEZER_TRACK_URL = 'https://api.deezer.com/track/';
-export const DEEZER_ISRC_URL = 'https://api.deezer.com/track/isrc:';
+
+/**
+ * A signed Deezer link lasts 15 minutes. It is shared for as long as whoever
+ * gets it still has this much of it left to play the round with.
+ */
+export const PREVIEW_LINK_PREFIX = 'preview-link:';
+export const PREVIEW_LINK_MIN_LEFT_SECONDS = 8 * 60;

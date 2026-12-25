@@ -1,5 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import {
   GauntletDifficulty,
   GauntletEndReason,
@@ -275,6 +279,8 @@ describe('GauntletService and the source a run draws from', () => {
     setCurrentTrack: jest.fn(),
     incrementScore: jest.fn(),
     endRun: jest.fn(),
+    claimCorrect: jest.fn(),
+    claimEnd: jest.fn(),
     findPersonalBest: jest.fn(),
     findDailyBest: jest.fn(),
   };
@@ -318,6 +324,11 @@ describe('GauntletService and the source a run draws from', () => {
     );
     repo.setCurrentTrack.mockImplementation(() => Promise.resolve(run()));
     repo.incrementScore.mockResolvedValue(run({ score: 1 }));
+    repo.claimCorrect.mockResolvedValue(run({ score: 1 }));
+    // A guess that ends the run wins its claim unless a test says otherwise.
+    repo.claimEnd.mockImplementation((id: string, reason: GauntletEndReason) =>
+      repo.endRun(id, reason),
+    );
     repo.findPersonalBest.mockResolvedValue(0);
     repo.findDailyBest.mockResolvedValue(0);
     playlistService.getPlaylistFirstTracks.mockResolvedValue([spotifyTrack]);
@@ -558,6 +569,28 @@ describe('GauntletService and the source a run draws from', () => {
     expect(playlistService.getPlaylistFirstTracks).toHaveBeenCalledWith(
       SESSION_ID,
       'playlist-the-run-began-on',
+    );
+  });
+
+  it('scores a song once when the right answer is sent twice at once', async () => {
+    repo.findById.mockResolvedValue(run({ sourceId: 'playlist-1' }));
+    // The other copy claimed the song first.
+    repo.claimCorrect.mockResolvedValue(null);
+
+    await expect(
+      service.submitGuess(SESSION_ID, RUN_ID, { trackId: 'track-1' }),
+    ).rejects.toThrow(ConflictException);
+    expect(repo.setCurrentTrack).not.toHaveBeenCalled();
+  });
+
+  it('claims the song against the run as the guess read it', async () => {
+    repo.findById.mockResolvedValue(run({ sourceId: 'playlist-1', score: 4 }));
+
+    await service.submitGuess(SESSION_ID, RUN_ID, { trackId: 'track-1' });
+
+    expect(repo.claimCorrect).toHaveBeenCalledWith(
+      RUN_ID,
+      expect.objectContaining({ score: 4 }),
     );
   });
 

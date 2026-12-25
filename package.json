@@ -2,6 +2,7 @@
   "name": "sopranino",
   "version": "2.3.0",
   "private": true,
+  "packageManager": "pnpm@10.27.0",
   "pnpm": {
     "onlyBuiltDependencies": [
       "@nestjs/core",
@@ -14,7 +15,11 @@
     "ignoredBuiltDependencies": [
       "@openapitools/openapi-generator-cli",
       "msgpackr-extract"
-    ]
+    ],
+    "overrides": {
+      "@nestjs/platform-express>body-parser": "^1.20.9",
+      "@nestjs/platform-express>multer": "^2.5.0"
+    }
   },
   "scripts": {
     "prepare": "git config core.hooksPath .githooks",

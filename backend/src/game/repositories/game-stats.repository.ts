@@ -1,4 +1,4 @@
-import { GameMode, Stats } from '@prisma/client';
+import { GameMode, GameStatus, Stats } from '@prisma/client';
 import { UpdateStatsDto } from '../dto/stats/update-stats.dto';
 import { PrismaService } from '@prisma/prisma.service';
 import { Injectable } from '@nestjs/common';
@@ -13,6 +13,23 @@ export class GameStatsRepository {
       where: { userId_mode: { userId, mode } },
     });
     return stats ? this.fromPrisma(stats) : this.defaultEntity(mode);
+  }
+
+  /** The latest date whose daily song the player won, before a given one. */
+  async findLastSongWon(
+    userId: string,
+    before?: Date,
+  ): Promise<Date | undefined> {
+    const game = await this.prisma.gameSession.findFirst({
+      where: {
+        userId,
+        status: GameStatus.WON,
+        dailyDate: before ? { lt: before } : { not: null },
+      },
+      orderBy: { dailyDate: 'desc' },
+      select: { dailyDate: true },
+    });
+    return game?.dailyDate ?? undefined;
   }
 
   async upsert(userId: string, mode: GameMode): Promise<GameStatsEntity> {
