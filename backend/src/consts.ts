@@ -14,6 +14,9 @@ export const TRACK_PREVIEW_CACHE_TTL = 86400; // 24 hours in seconds
 export const TRACK_PREVIEW_CACHE_PREFIX = 'track_preview:';
 export const LIKED_SONGS_ID_SUFFIX = '-liked-songs';
 
+/** The most streak freezes a player can hold at once. */
+export const MAX_FREEZES = 5;
+
 // Playlist & Spotify caching
 export const PLAYLIST_CACHE_PREFIX = 'playlists:';
 export const PLAYLIST_META_CACHE_PREFIX = 'playlist_meta:';

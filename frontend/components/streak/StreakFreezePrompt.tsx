@@ -335,14 +335,13 @@ export function StreakFreezePrompt({ onResolved }: StreakFreezePromptProps) {
             </h2>
             <p className="text-fg/35 text-[13px] leading-relaxed">
               {status.gapDays} {status.gapDays === 1 ? 'day' : 'days'} missed.
-              {status.isTrusted &&
-                status.freezesAvailable < status.freezeCost && (
-                  <span className="block mt-1 text-fg/20">
-                    Needed {status.freezeCost}{' '}
-                    {status.freezeCost === 1 ? 'freeze' : 'freezes'}, had{' '}
-                    {status.freezesAvailable}.
-                  </span>
-                )}
+              {status.freezesAvailable < status.freezeCost && (
+                <span className="block mt-1 text-fg/20">
+                  Needed {status.freezeCost}{' '}
+                  {status.freezeCost === 1 ? 'freeze' : 'freezes'}, had{' '}
+                  {status.freezesAvailable}.
+                </span>
+              )}
             </p>
           </motion.div>
 
@@ -359,15 +358,13 @@ export function StreakFreezePrompt({ onResolved }: StreakFreezePromptProps) {
               Start fresh
             </button>
 
-            {status.isTrusted && (
-              <Link
-                href="/history?filter=daily&earnFreezes=1"
-                onClick={onResolved}
-                className="block text-center text-[12px] text-cyan-400/50 hover:text-cyan-400/80 transition-colors"
-              >
-                Stock up on freezes for next time &rarr;
-              </Link>
-            )}
+            <Link
+              href="/history?filter=daily&earnFreezes=1"
+              onClick={onResolved}
+              className="block text-center text-[12px] text-cyan-400/50 hover:text-cyan-400/80 transition-colors"
+            >
+              Stock up on freezes for next time &rarr;
+            </Link>
           </motion.div>
         </div>
       </motion.div>

@@ -158,7 +158,7 @@ describe('StreakService', () => {
       expect(result.canSaveStreak).toBe(false);
     });
 
-    it('should return canSaveStreak=false when user is not trusted', async () => {
+    it('lets a player who is not trusted save their streak', async () => {
       mockAuthService.getUserBySessionId.mockResolvedValue(
         makeUser({ isTrusted: false }),
       );
@@ -171,7 +171,7 @@ describe('StreakService', () => {
 
       const result = await service.getStreakStatus(SESSION_ID);
 
-      expect(result.canSaveStreak).toBe(false);
+      expect(result.canSaveStreak).toBe(true);
     });
 
     it('should not flag streak at risk when streak is 0', async () => {

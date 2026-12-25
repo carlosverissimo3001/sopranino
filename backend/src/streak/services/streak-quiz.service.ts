@@ -6,14 +6,13 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '@prisma/prisma.service';
+import { MAX_FREEZES } from '../../consts';
 import { CreateStreakQuestionDto } from '../dto/create-streak-question.dto';
 import { QuizNextResponseDto } from '../dto/quiz-question.dto';
 import { QuizResultDto } from '../dto/quiz-result.dto';
 import { StreakQuestionDto } from '../dto/streak-question.dto';
 import { UpdateStreakQuestionDto } from '../dto/update-streak-question.dto';
 import { StreakQuizRepository } from '../repositories/streak-quiz.repository';
-
-const MAX_FREEZES = 5;
 
 @Injectable()
 export class StreakQuizService {

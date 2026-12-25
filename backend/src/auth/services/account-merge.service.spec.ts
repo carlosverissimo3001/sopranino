@@ -47,6 +47,7 @@ const mockPrismaService = {
   roomPlayer: { findMany: jest.fn(), update: jest.fn(), delete: jest.fn() },
   trackGroupMember: { findMany: jest.fn(), createMany: jest.fn() },
   feedback: { updateMany: jest.fn() },
+  streakFreezeUsage: { updateMany: jest.fn() },
 };
 
 // ── Tests ────────────────────────────────────────────────────────────
@@ -62,8 +63,9 @@ describe('AccountMergeService', () => {
         Promise.resolve({
           id: where.id,
           answeredQuestionIds: where.id === SOURCE ? ['q1'] : ['q2'],
-          streakFreezes: where.id === SOURCE ? 99 : 2,
+          streakFreezes: where.id === SOURCE ? 2 : 1,
           isTrusted: where.id === SOURCE,
+          isAdmin: where.id === SOURCE,
         }),
     );
 
@@ -138,7 +140,7 @@ describe('AccountMergeService', () => {
     });
   });
 
-  it('never transfers isTrusted or streakFreezes from the source', async () => {
+  it('never transfers isTrusted or isAdmin from the source', async () => {
     mockPrismaService.stats.findMany.mockResolvedValue([]);
 
     await service.merge(SOURCE, SURVIVOR);
@@ -147,7 +149,44 @@ describe('AccountMergeService', () => {
       ([arg]) => arg.where.id === SURVIVOR,
     );
     expect(update[0].data).not.toHaveProperty('isTrusted');
-    expect(update[0].data).not.toHaveProperty('streakFreezes');
+    expect(update[0].data).not.toHaveProperty('isAdmin');
+  });
+
+  it.each([
+    ['adds the two balances', 2, 1, 3],
+    ['stops at the maximum', 4, 3, 5],
+  ])('carries over the freezes: %s', async (_, source, survivor, expected) => {
+    mockPrismaService.stats.findMany.mockResolvedValue([]);
+    mockPrismaService.user.findUniqueOrThrow.mockImplementation(
+      ({ where }: { where: { id: string } }) =>
+        Promise.resolve({
+          id: where.id,
+          answeredQuestionIds: [],
+          streakFreezes: where.id === SOURCE ? source : survivor,
+        }),
+    );
+
+    await service.merge(SOURCE, SURVIVOR);
+
+    expect(mockPrismaService.user.update).toHaveBeenCalledWith({
+      where: { id: SURVIVOR },
+      data: expect.objectContaining({ streakFreezes: expected }),
+    });
+  });
+
+  it('moves the freezes already used before the row they cascade from goes', async () => {
+    mockPrismaService.stats.findMany.mockResolvedValue([]);
+
+    await service.merge(SOURCE, SURVIVOR);
+
+    const { updateMany } = mockPrismaService.streakFreezeUsage;
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { userId: SOURCE },
+      data: { userId: SURVIVOR },
+    });
+    expect(updateMany.mock.invocationCallOrder[0]).toBeLessThan(
+      mockPrismaService.user.delete.mock.invocationCallOrder[0],
+    );
   });
 
   it('unions the answered question ids', async () => {
@@ -293,8 +332,18 @@ describe('AccountMergeService', () => {
     /** Rows that change when updated, as merge() re-reads the source. */
     function withRows(source: object, survivor: object) {
       rows = {
-        [SOURCE]: { id: SOURCE, answeredQuestionIds: [], ...source },
-        [SURVIVOR]: { id: SURVIVOR, answeredQuestionIds: [], ...survivor },
+        [SOURCE]: {
+          id: SOURCE,
+          answeredQuestionIds: [],
+          streakFreezes: 0,
+          ...source,
+        },
+        [SURVIVOR]: {
+          id: SURVIVOR,
+          answeredQuestionIds: [],
+          streakFreezes: 0,
+          ...survivor,
+        },
       };
       mockPrismaService.user.findUniqueOrThrow.mockImplementation(
         ({ where }: { where: { id: string } }) =>
@@ -365,6 +414,32 @@ describe('AccountMergeService', () => {
         mockPrismaService.trackGroupMember.createMany,
       ).toHaveBeenCalledWith({
         data: [{ userId: SURVIVOR, trackGroupId: 'g1', origin: null }],
+      });
+    });
+
+    it('brings freezes and their history along, but no privilege', async () => {
+      withRows(
+        { ...googleOnly, streakFreezes: 4, isTrusted: true, isAdmin: true },
+        {
+          spotifyUserId: 'spotify-1',
+          streakFreezes: 2,
+          isTrusted: false,
+          isAdmin: false,
+        },
+      );
+
+      await service.absorbGoogleOnly(SOURCE, SURVIVOR);
+
+      expect(rows[SURVIVOR]).toMatchObject({
+        streakFreezes: 5,
+        isTrusted: false,
+        isAdmin: false,
+      });
+      expect(
+        mockPrismaService.streakFreezeUsage.updateMany,
+      ).toHaveBeenCalledWith({
+        where: { userId: SOURCE },
+        data: { userId: SURVIVOR },
       });
     });
 
