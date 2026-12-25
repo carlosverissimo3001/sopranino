@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { GameStatus } from '@prisma/client';
 import { PrismaService } from '@prisma/prisma.service';
 import { Transactional } from '@transaction/transactional.decorator';
 
@@ -32,6 +33,7 @@ export class AccountMergeService {
 
     await this.mergeStats(sourceUserId, survivorUserId);
     await this.mergeRoomPlayers(sourceUserId, survivorUserId);
+    await this.releaseSharedDailies(sourceUserId, survivorUserId);
 
     await this.prismaService.gameSession.updateMany({
       where: { userId: sourceUserId },
@@ -191,6 +193,53 @@ export class AccountMergeService {
     await this.prismaService.stats.deleteMany({
       where: { userId: sourceUserId },
     });
+  }
+
+  /**
+   * One daily per player per date: @@unique([userId, dailyDate]). Where both
+   * played the same one, a finished game keeps the date over an open one, and
+   * otherwise the survivor's does. The other stays in the history without it,
+   * and is closed if it was open: finishing it later would count a second game
+   * for a date that already has one.
+   */
+  private async releaseSharedDailies(
+    sourceUserId: string,
+    survivorUserId: string,
+  ): Promise<void> {
+    const sourceDailies = await this.prismaService.gameSession.findMany({
+      where: { userId: sourceUserId, dailyDate: { not: null } },
+      select: { id: true, dailyDate: true, status: true },
+    });
+    if (sourceDailies.length === 0) return;
+
+    const survivorDailies = await this.prismaService.gameSession.findMany({
+      where: {
+        userId: survivorUserId,
+        dailyDate: { in: sourceDailies.map((game) => game.dailyDate!) },
+      },
+      select: { id: true, dailyDate: true, status: true },
+    });
+
+    for (const mine of survivorDailies) {
+      const theirs = sourceDailies.find(
+        (game) => game.dailyDate!.getTime() === mine.dailyDate!.getTime(),
+      )!;
+      const loser =
+        mine.status === GameStatus.PLAYING &&
+        theirs.status !== GameStatus.PLAYING
+          ? mine
+          : theirs;
+
+      await this.prismaService.gameSession.update({
+        where: { id: loser.id },
+        data: {
+          dailyDate: null,
+          ...(loser.status === GameStatus.PLAYING && {
+            status: GameStatus.ABANDONED,
+          }),
+        },
+      });
+    }
   }
 
   /** A player cannot be in a room twice: @@unique([roomId, userId]). */
