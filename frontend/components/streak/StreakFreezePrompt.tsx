@@ -337,7 +337,7 @@ export function StreakFreezePrompt({ onResolved }: StreakFreezePromptProps) {
               {status.gapDays} {status.gapDays === 1 ? 'day' : 'days'} missed.
               {status.isTrusted &&
                 status.freezesAvailable < status.freezeCost && (
-                  <span className="block mt-1 text-fg/40">
+                  <span className="block mt-1 text-fg/20">
                     Needed {status.freezeCost}{' '}
                     {status.freezeCost === 1 ? 'freeze' : 'freezes'}, had{' '}
                     {status.freezesAvailable}.
@@ -363,7 +363,7 @@ export function StreakFreezePrompt({ onResolved }: StreakFreezePromptProps) {
               <Link
                 href="/history?filter=daily&earnFreezes=1"
                 onClick={onResolved}
-                className="block text-center text-[12px] text-cyan-400/70 hover:text-cyan-400 transition-colors"
+                className="block text-center text-[12px] text-cyan-400/50 hover:text-cyan-400/80 transition-colors"
               >
                 Stock up on freezes for next time &rarr;
               </Link>
