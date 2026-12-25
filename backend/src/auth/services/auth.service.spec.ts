@@ -89,6 +89,7 @@ const mockUserRepository = {
   findById: jest.fn(),
   findBySpotifyUserId: jest.fn(),
   findByEmail: jest.fn(),
+  findForSignIn: jest.fn(),
   attachSpotify: jest.fn(),
   attachPassword: jest.fn(),
   createWithPassword: jest.fn(),
@@ -415,8 +416,30 @@ describe('AuthService', () => {
       expect(mockUserRepository.createWithPassword).toHaveBeenCalled();
     });
 
+    it('signs up alongside an account that claimed the address and never proved it', async () => {
+      mockUserRepository.findByEmail.mockResolvedValue(
+        makeUser({ id: 'squatter', email: EMAIL, passwordHash: 'theirs' }),
+      );
+      mockSessionService.getSession.mockRejectedValue(new Error('no session'));
+      mockUserRepository.createWithPassword.mockResolvedValue(
+        makeUser({ id: 'owner', email: EMAIL }),
+      );
+
+      await service.signup(EMAIL, PASSWORD, undefined);
+
+      expect(mockEmailVerificationService.send).toHaveBeenCalledWith(
+        'owner',
+        EMAIL,
+      );
+      expect(mockSessionService.createSession).toHaveBeenCalledWith(
+        expect.objectContaining({ userId: 'owner' }),
+      );
+    });
+
     it('refuses an email that is already registered', async () => {
-      mockUserRepository.findByEmail.mockResolvedValue(makeUser());
+      mockUserRepository.findByEmail.mockResolvedValue(
+        makeUser({ email: EMAIL, emailVerifiedAt: new Date() }),
+      );
 
       await expect(service.signup(EMAIL, PASSWORD, undefined)).rejects.toThrow(
         'That email is already registered',
@@ -424,7 +447,9 @@ describe('AuthService', () => {
     });
 
     it('does not touch an existing account when the email is taken', async () => {
-      mockUserRepository.findByEmail.mockResolvedValue(makeUser());
+      mockUserRepository.findByEmail.mockResolvedValue(
+        makeUser({ email: EMAIL, emailVerifiedAt: new Date() }),
+      );
 
       await expect(
         service.signup(EMAIL, PASSWORD, undefined),
@@ -447,9 +472,9 @@ describe('AuthService', () => {
     });
 
     it('signs in with the right password', async () => {
-      mockUserRepository.findByEmail.mockResolvedValue(
+      mockUserRepository.findForSignIn.mockResolvedValue([
         makeUser({ email: EMAIL, passwordHash: storedHash }),
-      );
+      ]);
       mockSessionService.getSession.mockRejectedValue(new Error('no session'));
 
       await expect(service.login(EMAIL, PASSWORD, undefined)).resolves.toBe(
@@ -457,10 +482,28 @@ describe('AuthService', () => {
       );
     });
 
-    it('refuses the wrong password', async () => {
-      mockUserRepository.findByEmail.mockResolvedValue(
+    it('opens the account the password belongs to when several claim the address', async () => {
+      mockUserRepository.findForSignIn.mockResolvedValue([
+        makeUser({
+          id: 'squatter',
+          email: EMAIL,
+          passwordHash: await hashPassword('not-the-same'),
+        }),
         makeUser({ email: EMAIL, passwordHash: storedHash }),
+      ]);
+      mockSessionService.getSession.mockRejectedValue(new Error('no session'));
+
+      await service.login(EMAIL, PASSWORD, undefined);
+
+      expect(mockSessionService.createSession).toHaveBeenCalledWith(
+        expect.objectContaining({ userId: USER_ID }),
       );
+    });
+
+    it('refuses the wrong password', async () => {
+      mockUserRepository.findForSignIn.mockResolvedValue([
+        makeUser({ email: EMAIL, passwordHash: storedHash }),
+      ]);
 
       await expect(
         service.login(EMAIL, 'not-the-password', undefined),
@@ -468,7 +511,7 @@ describe('AuthService', () => {
     });
 
     it('says the same thing for an unknown email, so accounts cannot be enumerated', async () => {
-      mockUserRepository.findByEmail.mockResolvedValue(null);
+      mockUserRepository.findForSignIn.mockResolvedValue([]);
 
       await expect(
         service.login('nobody@example.com', PASSWORD, undefined),
@@ -476,9 +519,9 @@ describe('AuthService', () => {
     });
 
     it('refuses a Spotify-only account, which has no password to check', async () => {
-      mockUserRepository.findByEmail.mockResolvedValue(
+      mockUserRepository.findForSignIn.mockResolvedValue([
         makeUser({ email: EMAIL, passwordHash: undefined }),
-      );
+      ]);
 
       await expect(service.login(EMAIL, PASSWORD, undefined)).rejects.toThrow(
         'Email or password is incorrect',
@@ -486,9 +529,9 @@ describe('AuthService', () => {
     });
 
     it('brings a guest progress along when they log in', async () => {
-      mockUserRepository.findByEmail.mockResolvedValue(
+      mockUserRepository.findForSignIn.mockResolvedValue([
         makeUser({ email: EMAIL, passwordHash: storedHash }),
-      );
+      ]);
       mockSessionService.getSession.mockResolvedValue({ userId: GUEST_ID });
       mockUserRepository.findById.mockResolvedValue(
         makeUser({ id: GUEST_ID, spotifyUserId: undefined }),
@@ -503,9 +546,9 @@ describe('AuthService', () => {
     });
 
     it('leaves another account alone on a shared browser', async () => {
-      mockUserRepository.findByEmail.mockResolvedValue(
+      mockUserRepository.findForSignIn.mockResolvedValue([
         makeUser({ email: EMAIL, passwordHash: storedHash }),
-      );
+      ]);
       mockSessionService.getSession.mockResolvedValue({ userId: 'someone' });
       mockUserRepository.findById.mockResolvedValue(
         makeUser({ id: 'someone', spotifyUserId: 'their-spotify' }),

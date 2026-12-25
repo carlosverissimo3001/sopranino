@@ -8,6 +8,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { GoogleIdentity, GoogleService } from './google.service';
 import { SessionService } from './session.service';
 import { AccountMergeService } from './account-merge.service';
+import { EmailClaimService } from './email-claim.service';
 import { UserRepository } from '../repositories/user.repository';
 import { UserEntity } from '../entities/user.entity';
 import { LoginStartResult } from '../types';
@@ -26,6 +27,7 @@ export class GoogleAuthService {
     private readonly sessionService: SessionService,
     private readonly userRepository: UserRepository,
     private readonly accountMergeService: AccountMergeService,
+    private readonly emailClaims: EmailClaimService,
   ) {}
 
   async startLogin(): Promise<LoginStartResult> {
@@ -147,6 +149,19 @@ export class GoogleAuthService {
 
     let user = await this.findAccount(identity.sub, verifiedEmail);
 
+    // Several accounts claim the address and none has proved it, so the
+    // lookup would not choose. The one this browser signed up with is theirs.
+    if (
+      !user &&
+      current &&
+      verifiedEmail &&
+      current.email === verifiedEmail &&
+      !current.googleUserId
+    ) {
+      user = await this.userRepository.linkGoogle(current.id, identity.sub);
+      await this.sessionService.deleteSessionsForUser(current.id);
+    }
+
     if (user) {
       if (claimable && claimable.id !== user.id) {
         await this.accountMergeService.merge(claimable.id, user.id);
@@ -168,6 +183,11 @@ export class GoogleAuthService {
         generateName(),
         verifiedEmail,
       );
+    }
+
+    if (verifiedEmail && user.emailVerifiedAt && user.email === verifiedEmail) {
+      // Google's word settles the address, as opening a link to it would.
+      await this.emailClaims.releaseOthers(user.id, verifiedEmail);
     }
 
     return this.sessionService.createSession({

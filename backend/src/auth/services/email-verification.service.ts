@@ -1,18 +1,17 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AuthTokenType } from '@prisma/client';
-import { AppLoggerService } from '../../logger/logger.service';
 import { EmailService } from '../../email/services/email.service';
 import { AuthTokenRepository } from '../repositories/auth-token.repository';
 import { UserRepository } from '../repositories/user.repository';
 import { EMAIL_VERIFICATION_TTL_SECONDS } from '../consts';
 import { createAuthToken, hashAuthToken } from '../utils/auth-token';
 import { verificationEmail } from '../emails/verification.email';
+import { EmailClaimService, EmailLinkOutcome } from './email-claim.service';
 import { EmailSendLimiter } from './email-send-limiter.service';
 
 @Injectable()
 export class EmailVerificationService {
-  private readonly logger: AppLoggerService;
   private readonly frontendUrl: string;
 
   constructor(
@@ -20,10 +19,9 @@ export class EmailVerificationService {
     private readonly tokenRepository: AuthTokenRepository,
     private readonly emailService: EmailService,
     private readonly limiter: EmailSendLimiter,
+    private readonly claims: EmailClaimService,
     configService: ConfigService,
-    appLogger: AppLoggerService,
   ) {
-    this.logger = appLogger.child(EmailVerificationService.name);
     this.frontendUrl =
       configService.get<string>('FRONTEND_URL') || 'http://localhost:3000';
   }
@@ -48,39 +46,21 @@ export class EmailVerificationService {
     });
 
     const link = `${this.frontendUrl}/verify?token=${token}`;
-    await this.emailService.send(verificationEmail(email, link));
+    const claimants = await this.userRepository.findEmailClaimants(email);
+    await this.emailService.send(
+      verificationEmail(email, link, claimants.length > 1),
+    );
   }
 
-  /**
-   * Spends a link. False for anything that is not a live token, without
-   * distinguishing wrong from expired from already used -- all three mean the
-   * same thing to whoever is holding it.
-   */
-  async confirm(token: string): Promise<boolean> {
+  /** Spends a link: see EmailClaimService for whose account it proves. */
+  async confirm(
+    token: string,
+    currentSessionId?: string,
+  ): Promise<EmailLinkOutcome> {
     const record = await this.tokenRepository.findByHash(
       hashAuthToken(token),
       AuthTokenType.EMAIL_VERIFICATION,
     );
-
-    if (!record) {
-      return false;
-    }
-
-    // Spend it either way: an expired link is used up, not retryable.
-    await this.tokenRepository.consume(record.id);
-
-    if (record.expiresAt.getTime() < Date.now()) {
-      return false;
-    }
-
-    // A link for an address the account has since moved off verifies nothing.
-    const user = await this.userRepository.findById(record.userId);
-    if (user?.email !== record.email) {
-      return false;
-    }
-
-    await this.userRepository.markEmailVerified(record.userId, record.email);
-    this.logger.log(`Verified an address for user ${record.userId}`);
-    return true;
+    return record ? this.claims.spend(record, currentSessionId) : 'dead';
   }
 }

@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
+import { SignInFirst } from '@/components/auth/SignInFirst';
 import { useConfirmEmail } from '@/hooks/auth/useConfirmEmail';
 
 export function VerifyClient() {
@@ -19,8 +20,11 @@ export function VerifyClient() {
     mutate(token);
   }, [token, mutate]);
 
+  const signInFirst = confirm.isSuccess && confirm.data.signInFirst;
   const failed =
-    !token || confirm.isError || (confirm.isSuccess && !confirm.data.verified);
+    !token ||
+    confirm.isError ||
+    (confirm.isSuccess && !confirm.data.verified && !signInFirst);
 
   return (
     <div className="flex min-h-[70vh] flex-col items-center justify-center gap-6 px-6 text-center">
@@ -40,6 +44,8 @@ export function VerifyClient() {
         </>
       )}
 
+      {signInFirst && <SignInFirst />}
+
       {failed && !confirm.isPending && (
         <>
           <h1 className="text-3xl font-black tracking-tight text-fg">
@@ -54,7 +60,7 @@ export function VerifyClient() {
         </>
       )}
 
-      {!confirm.isPending && (
+      {!confirm.isPending && !signInFirst && (
         <Link href="/">
           <Button variant="spotify" className="!rounded-full px-8">
             Back to sopranino

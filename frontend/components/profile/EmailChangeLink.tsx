@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
+import { SignInFirst } from '@/components/auth/SignInFirst';
 import { useSpendEmailChangeLink } from '@/hooks/auth/useEmailChange';
 
 const COPY = {
@@ -45,6 +46,8 @@ export function EmailChangeLink({ kind }: { kind: 'confirm' | 'cancel' }) {
     <div className="flex min-h-[70vh] flex-col items-center justify-center gap-6 px-6 text-center">
       {spend.isPending ? (
         <p className="text-sm text-fg/50">{copy.pending}</p>
+      ) : spend.data?.signInFirst ? (
+        <SignInFirst />
       ) : (
         <>
           <h1 className="text-3xl font-black tracking-tight text-fg">

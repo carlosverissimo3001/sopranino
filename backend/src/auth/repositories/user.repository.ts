@@ -1,5 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { AvatarSource, User as PrismaUser } from '@prisma/client';
+import {
+  AuthTokenType,
+  AvatarSource,
+  Prisma,
+  User as PrismaUser,
+} from '@prisma/client';
 import { UserEntity } from '../entities/user.entity';
 import { PrismaService } from '@prisma/prisma.service';
 import { UpsertUserDto } from '../dto/upsert-user.dto';
@@ -105,11 +110,74 @@ export class UserRepository {
     return this.fromPrisma(user);
   }
 
+  /**
+   * The one account an address leads to: whoever proved it, or, while nobody
+   * has, the only account claiming it. Several unproven claims lead nowhere,
+   * since nothing says which of them is the person who reads the inbox.
+   */
   async findByEmail(email: string): Promise<UserEntity | null> {
-    const user = await this.prismaService.user.findUnique({
+    const users = await this.prismaService.user.findMany({
       where: { email },
+      orderBy: { emailVerifiedAt: { sort: 'desc', nulls: 'last' } },
+      take: 2,
     });
-    return user ? this.fromPrisma(user) : null;
+    const [first] = users;
+    return first && (first.emailVerifiedAt || users.length === 1)
+      ? this.fromPrisma(first)
+      : null;
+  }
+
+  /**
+   * The accounts a password typed with this address may open: the one that
+   * proved it, or any of those claiming it. Each one costs a password check,
+   * so it stops at a few, and keeps the oldest among them so that a pile of
+   * new claims cannot shut a long-standing player out.
+   */
+  async findForSignIn(email: string): Promise<UserEntity[]> {
+    const holder = await this.findByEmail(email);
+    if (holder) return [holder];
+
+    const [oldest, newest] = await Promise.all([
+      this.prismaService.user.findMany({
+        where: { email },
+        orderBy: { createdAt: 'asc' },
+        take: 1,
+      }),
+      this.prismaService.user.findMany({
+        where: { email },
+        orderBy: { createdAt: 'desc' },
+        take: 4,
+      }),
+    ]);
+    const claims = new Map(
+      [...oldest, ...newest].map((user) => [user.id, user]),
+    );
+    return [...claims.values()].map((user) => this.fromPrisma(user));
+  }
+
+  /**
+   * Accounts waiting on this address: those that signed up with it and have
+   * not proved it, and those with a change to it pending.
+   */
+  async findEmailClaimants(email: string): Promise<string[]> {
+    const users = await this.prismaService.user.findMany({
+      where: {
+        OR: [
+          { email, emailVerifiedAt: null },
+          {
+            authTokens: {
+              some: {
+                type: AuthTokenType.EMAIL_CHANGE,
+                email,
+                expiresAt: { gt: new Date() },
+              },
+            },
+          },
+        ],
+      },
+      select: { id: true },
+    });
+    return users.map((user) => user.id);
   }
 
   /**
@@ -121,18 +189,36 @@ export class UserRepository {
    * The other row loses its password with the address. A password built on an
    * address someone else owns is not a way back into anything, and leaving it
    * behind would be an account with a credential and no way to sign in.
+   *
+   * Returns the rows that lost it, whose sessions are the caller's to end.
    */
-  async markEmailVerified(userId: string, email: string): Promise<void> {
-    await this.prismaService.$transaction(async (tx) => {
-      await tx.user.updateMany({
-        where: { email, emailVerifiedAt: null, id: { not: userId } },
-        data: { email: null, passwordHash: null },
-      });
+  async markEmailVerified(userId: string, email: string): Promise<string[]> {
+    return this.prismaService.$transaction(async (tx) => {
+      const displaced = await this.clearOtherClaims(tx, userId, email);
       await tx.user.update({
         where: { id: userId },
         data: { email, emailVerifiedAt: new Date() },
       });
+      return displaced;
     });
+  }
+
+  /** The same, for an address `userId` has already proved another way. */
+  async releaseOtherClaims(userId: string, email: string): Promise<string[]> {
+    return this.clearOtherClaims(this.prismaService, userId, email);
+  }
+
+  private async clearOtherClaims(
+    client: Prisma.TransactionClient,
+    userId: string,
+    email: string,
+  ): Promise<string[]> {
+    const displaced = await client.user.updateManyAndReturn({
+      where: { email, emailVerifiedAt: null, id: { not: userId } },
+      data: { email: null, passwordHash: null },
+      select: { id: true },
+    });
+    return displaced.map((user) => user.id);
   }
 
   async setPassword(userId: string, passwordHash: string): Promise<void> {

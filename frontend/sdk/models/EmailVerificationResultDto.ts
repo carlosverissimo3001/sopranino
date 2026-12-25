@@ -25,6 +25,12 @@ export interface EmailVerificationResultDto {
      * @memberof EmailVerificationResultDto
      */
     verified: boolean;
+    /**
+     * The link is good, but several accounts are waiting on the address and this browser is signed in to none of them. Sign in to one and open it again.
+     * @type {boolean}
+     * @memberof EmailVerificationResultDto
+     */
+    signInFirst: boolean;
 }
 
 /**
@@ -32,6 +38,7 @@ export interface EmailVerificationResultDto {
  */
 export function instanceOfEmailVerificationResultDto(value: object): value is EmailVerificationResultDto {
     if (!('verified' in value) || value['verified'] === undefined) return false;
+    if (!('signInFirst' in value) || value['signInFirst'] === undefined) return false;
     return true;
 }
 
@@ -46,6 +53,7 @@ export function EmailVerificationResultDtoFromJSONTyped(json: any, ignoreDiscrim
     return {
         
         'verified': json['verified'],
+        'signInFirst': json['signInFirst'],
     };
 }
 
@@ -61,6 +69,7 @@ export function EmailVerificationResultDtoToJSONTyped(value?: EmailVerificationR
     return {
         
         'verified': value['verified'],
+        'signInFirst': value['signInFirst'],
     };
 }
 
