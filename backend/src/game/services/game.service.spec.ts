@@ -123,12 +123,12 @@ describe('GameService', () => {
   };
 
   const mockTrackGroupService = {
-    requireById: jest.fn(),
+    findById: jest.fn(),
     // The real rule over the mocked lookup, so hidden sets stay hidden here too.
     requireVisible: jest.fn(
       async (id: string, user: never): Promise<unknown> => {
         const group: { type: TrackGroupType } =
-          await mockTrackGroupService.requireById(id);
+          await mockTrackGroupService.findById(id);
         if (!TrackGroupService.isListable(group.type, user)) {
           throw new NotFoundException(`No track group ${id}`);
         }
@@ -238,7 +238,7 @@ describe('GameService', () => {
         ...makeGameSession({ currentRound: 2, trackGroupId: 'group-2020s' }),
         track: { ...mockTrack, releaseYear: 2024, allArtists: ['Test Artist'] },
       });
-      mockTrackGroupService.requireById.mockResolvedValue({
+      mockTrackGroupService.findById.mockResolvedValue({
         id: 'group-2020s',
         type: TrackGroupType.DECADE,
         name: '2020s',
@@ -246,11 +246,29 @@ describe('GameService', () => {
 
       const result = await service.getGameState(OWNER_SESSION_ID, GAME_ID);
 
-      expect(mockTrackGroupService.requireById).toHaveBeenCalledWith(
+      expect(mockTrackGroupService.findById).toHaveBeenCalledWith(
         'group-2020s',
       );
       expect(result.hints).toContainEqual(
         expect.objectContaining({ label: 'Year', value: '2024' }),
+      );
+    });
+
+    // An imported set goes with its last member; the games from it stay.
+    it('still opens a game whose set has been deleted', async () => {
+      mockAuthService.getUserBySessionId.mockResolvedValue({
+        id: OWNER_USER_ID,
+      });
+      mockGameSessionRepository.findByIdWithTrack.mockResolvedValue({
+        ...makeGameSession({ currentRound: 2, trackGroupId: 'left-set' }),
+        track: { ...mockTrack, releaseYear: 2024, allArtists: ['Test Artist'] },
+      });
+      mockTrackGroupService.findById.mockResolvedValue(null);
+
+      const result = await service.getGameState(OWNER_SESSION_ID, GAME_ID);
+
+      expect(result.hints).toContainEqual(
+        expect.objectContaining({ label: 'Decade', value: '2020s' }),
       );
     });
 
@@ -369,6 +387,27 @@ describe('GameService', () => {
       albumName: 'Some Album',
       skip: false,
     };
+
+    it('takes a guess in a game whose set has been deleted', async () => {
+      mockAuthService.getUserBySessionId.mockResolvedValue({
+        id: OWNER_USER_ID,
+      });
+      mockGameSessionRepository.findByIdWithTrack.mockResolvedValue({
+        ...makeGameSession({ currentRound: 1, trackGroupId: 'left-set' }),
+        track: { ...mockTrack, releaseYear: 2024, allArtists: ['Test Artist'] },
+      });
+      mockTrackGroupService.findById.mockResolvedValue(null);
+      mockGameSessionRepository.updateSessionProgress.mockResolvedValue(true);
+
+      const result = await service.submitGuess(OWNER_SESSION_ID, GAME_ID, {
+        skip: true,
+      });
+
+      expect(result.currentRound).toBe(2);
+      expect(result.hints).toContainEqual(
+        expect.objectContaining({ label: 'Decade', value: '2020s' }),
+      );
+    });
 
     it.each([
       ['still being played', { currentRound: 3 }],
@@ -917,7 +956,7 @@ describe('GameService', () => {
       mockGameSessionRepository.createSession.mockResolvedValue(
         makeGameSession(),
       );
-      mockTrackGroupService.requireById.mockResolvedValue({
+      mockTrackGroupService.findById.mockResolvedValue({
         id: GROUP_A,
         type: 'DECADE',
       });

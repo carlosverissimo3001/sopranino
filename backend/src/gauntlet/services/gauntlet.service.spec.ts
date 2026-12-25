@@ -291,12 +291,12 @@ describe('GauntletService and the source a run draws from', () => {
   const playlistService = { getPlaylistFirstTracks: jest.fn() };
   const poolService = { pickTrack: jest.fn() };
   const trackGroupService = {
-    requireById: jest.fn(),
+    findById: jest.fn(),
     // The real rule over the mocked lookup, so hidden sets stay hidden here too.
     requireVisible: jest.fn(
       async (id: string, user: never): Promise<unknown> => {
         const group: { type: TrackGroupType } =
-          await trackGroupService.requireById(id);
+          await trackGroupService.findById(id);
         if (!TrackGroupService.isListable(group.type, user)) {
           throw new NotFoundException(`No track group ${id}`);
         }
@@ -349,7 +349,7 @@ describe('GauntletService and the source a run draws from', () => {
       name: 'Pool Song',
       artistName: 'Artist',
     });
-    trackGroupService.requireById.mockResolvedValue({
+    trackGroupService.findById.mockResolvedValue({
       id: GROUP,
       type: TrackGroupType.DECADE,
     });
@@ -532,7 +532,7 @@ describe('GauntletService and the source a run draws from', () => {
       spotifyUserId: 'spotify-me',
       isTrusted: false,
     });
-    trackGroupService.requireById.mockResolvedValue({
+    trackGroupService.findById.mockResolvedValue({
       id: GROUP,
       type: TrackGroupType.SPECIAL,
     });

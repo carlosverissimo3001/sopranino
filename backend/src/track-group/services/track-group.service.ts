@@ -51,7 +51,7 @@ export class TrackGroupService {
   ): Promise<TrackGroup> {
     const group = await this.repository.findById(id);
     if (!group || !(await this.canSee(group, user))) {
-      throw new NotFoundException(`No track group ${id}`);
+      throw new NotFoundException('That set is no longer available');
     }
     return group;
   }
@@ -180,12 +180,8 @@ export class TrackGroupService {
     };
   }
 
-  /** Throws rather than returning null: a round cannot start without one. */
-  async requireById(id: string): Promise<TrackGroup> {
-    const group = await this.repository.findById(id);
-    if (!group) {
-      throw new NotFoundException(`No track group ${id}`);
-    }
-    return group;
+  /** Null once it is gone: an imported set is deleted with its last member. */
+  findById(id: string): Promise<TrackGroup | null> {
+    return this.repository.findById(id);
   }
 }
