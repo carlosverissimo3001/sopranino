@@ -102,6 +102,7 @@ describe('GameService', () => {
     getStats: jest.fn(),
     recordFinishedGame: jest.fn(),
     updateGameStats: jest.fn(),
+    getDailyStats: jest.fn().mockResolvedValue({ currentStreak: 0 }),
   };
 
   const mockPlaylistService = {};
@@ -948,6 +949,34 @@ describe('GameService', () => {
       expect(share.date).toBe('2026-12-21');
       delete mockTrackRepo.findById;
     });
+
+    it.each([
+      ['the last one won', MONDAY, true],
+      ['an older one', new Date('2026-12-23'), false],
+    ])(
+      'shares the streak with %s, if that is the win it rests on',
+      async (_, lastSongWon, shown) => {
+        const mockTrackRepo = mockTrackRepository as { findById?: jest.Mock };
+        mockTrackRepo.findById = jest.fn().mockResolvedValue(dailyTrack);
+        mockGameStatsService.getDailyStats.mockResolvedValue({
+          currentStreak: 5,
+          lastSongWon,
+        });
+        mockGameSessionRepository.findById.mockResolvedValue(
+          makeGameSession({
+            mode: GameMode.DAILY,
+            status: GameStatus.WON,
+            dailyDate: MONDAY,
+            guesses: [{ result: GuessResult.Correct }],
+          }),
+        );
+
+        const { shareText } = await service.getShare(OWNER_SESSION_ID, GAME_ID);
+
+        expect(shareText.includes('🔥5')).toBe(shown);
+        delete mockTrackRepo.findById;
+      },
+    );
   });
 
   describe('starting a round', () => {

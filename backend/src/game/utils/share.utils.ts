@@ -1,4 +1,4 @@
-import { MAX_ROUNDS, GuessResult } from '../consts';
+import { MAX_ROUNDS, GuessResult, ROUND_DURATIONS } from '../consts';
 import { GuessHistoryDto } from '../dto/guess/guess-history.dto';
 
 const GUESS_MAPPER: Record<GuessResult, string> = {
@@ -6,8 +6,24 @@ const GUESS_MAPPER: Record<GuessResult, string> = {
   [GuessResult.Artist]: '🟨',
   [GuessResult.Album]: '🟨',
   [GuessResult.ArtistAndAlbum]: '🟨',
-  [GuessResult.Skip]: '⬜',
+  [GuessResult.Skip]: '⬛',
   [GuessResult.Wrong]: '🔇',
+};
+
+/** A round never needed, which is why an early win still fills the grid. */
+const UNUSED = '⬜';
+
+/**
+ * One letter a guess, for the link. The frontend draws the preview card from it
+ * (lib/daily-share.ts), so the two have to agree.
+ */
+const RESULT_CODE: Record<GuessResult, string> = {
+  [GuessResult.Correct]: 'c',
+  [GuessResult.Artist]: 'a',
+  [GuessResult.Album]: 'a',
+  [GuessResult.ArtistAndAlbum]: 'a',
+  [GuessResult.Skip]: 's',
+  [GuessResult.Wrong]: 'w',
 };
 
 /**
@@ -26,22 +42,39 @@ function shareHost(appUrl: string): string {
  * Builds the shareable text for a completed daily game.
  *
  * Three lines, no blanks: it has to survive a tweet and a chat preview without
- * being truncated, and it must not name the track.
+ * being truncated, and it must not name the track. The result travels in the
+ * link itself, so the card a chat draws from it needs no lookup and the link
+ * gives away nothing the text above it does not.
  */
 export function buildShareText(params: {
   gameNumber: number;
   isWin: boolean;
   guesses: GuessHistoryDto[];
+  /** Days in a row, while this is the win that carries them. */
+  streak?: number;
   appUrl: string;
 }): string {
-  const { gameNumber, isWin, guesses, appUrl } = params;
+  const { gameNumber, isWin, guesses, streak, appUrl } = params;
 
-  const grid = guesses.map((g) => guessToEmoji(g.result)).join('');
+  const grid = guesses
+    .map((g) => guessToEmoji(g.result))
+    .join('')
+    .concat(UNUSED.repeat(Math.max(0, MAX_ROUNDS - guesses.length)));
   const attempts = isWin ? String(guesses.length) : 'X';
+  // One day is not a streak.
+  const shownStreak = streak && streak > 1 ? streak : undefined;
+
+  const headline = [
+    `sopranino #${gameNumber}`,
+    `${attempts}/${MAX_ROUNDS}`,
+    isWin && `heard it at ${ROUND_DURATIONS[guesses.length - 1]}s`,
+    shownStreak && `🔥${shownStreak}`,
+  ].filter(Boolean);
+  const code = guesses.map((g) => RESULT_CODE[g.result]).join('');
 
   return [
-    `sopranino #${gameNumber} · ${attempts}/${MAX_ROUNDS}`,
+    headline.join(' · '),
     grid,
-    `${shareHost(appUrl)}/daily`,
+    `${shareHost(appUrl)}/daily/${gameNumber}/${code}${shownStreak ?? ''}`,
   ].join('\n');
 }

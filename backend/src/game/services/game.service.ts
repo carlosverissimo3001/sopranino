@@ -774,6 +774,7 @@ export class GameService {
       gameNumber: gameNum,
       isWin,
       guesses,
+      streak: await this.streakCarriedBy(game),
       appUrl,
     });
 
@@ -788,6 +789,18 @@ export class GameService {
       shareText,
       gameNumber: gameNum,
     };
+  }
+
+  /** The streak, if this is the daily that last extended it: an older one shared later did not. */
+  private async streakCarriedBy(
+    game: GameSessionEntity,
+  ): Promise<number | undefined> {
+    if (game.status !== GameStatus.WON || !game.dailyDate) return undefined;
+
+    const stats = await this.gameStatsService.getDailyStats(game.userId);
+    return stats.lastSongWon?.getTime() === game.dailyDate.getTime()
+      ? stats.currentStreak
+      : undefined;
   }
 
   /**
