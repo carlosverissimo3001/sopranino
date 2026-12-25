@@ -1,6 +1,8 @@
 import { CookieOptions } from 'express';
 import { SpotifyNotAllowlistedError } from '../errors/spotify-not-allowlisted.error';
 import { GoogleAccountInUseError } from '../errors/google-account-in-use.error';
+import { SpotifyAccountInUseError } from '../errors/spotify-account-in-use.error';
+import { SpotifyNotLinkedError } from '../errors/spotify-not-linked.error';
 
 export interface SessionCookieConfig {
   sessionMaxAge: number;
@@ -50,10 +52,14 @@ export function getClearCookieOptions(): CookieOptions {
 export const AUTH_FAILED = 'auth_failed';
 export const SPOTIFY_INVITE_ONLY = 'spotify_invite_only';
 export const GOOGLE_IN_USE = 'google_in_use';
+export const SPOTIFY_IN_USE = 'spotify_in_use';
+export const SPOTIFY_NOT_LINKED = 'spotify_not_linked';
 
 export function callbackErrorCode(err: unknown): string {
   if (err instanceof SpotifyNotAllowlistedError) return SPOTIFY_INVITE_ONLY;
   if (err instanceof GoogleAccountInUseError) return GOOGLE_IN_USE;
+  if (err instanceof SpotifyAccountInUseError) return SPOTIFY_IN_USE;
+  if (err instanceof SpotifyNotLinkedError) return SPOTIFY_NOT_LINKED;
   return AUTH_FAILED;
 }
 

@@ -165,7 +165,7 @@ export function ProfilePage({ canSignIn }: { canSignIn: boolean }) {
         {!isLoadingUser && user?.hasAccount && (
           <Card title="Account">
             {user.email && <EmailRow user={user} />}
-            <SpotifyRow user={user} />
+            <SpotifyRow user={user} canLink={canSignIn} />
             <GoogleRow linked={user.googleLinked} />
             <div className="px-5 py-3">
               <button

@@ -16,6 +16,26 @@
         ]
       }
     },
+    "/auth/spotify/link": {
+      "get": {
+        "operationId": "AuthController_spotifyLink",
+        "parameters": [],
+        "responses": {
+          "302": {
+            "description": "Redirects to Spotify"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Start linking Spotify to the signed-in account",
+        "tags": [
+          "Api"
+        ]
+      }
+    },
     "/auth/callback": {
       "get": {
         "operationId": "AuthController_callback",

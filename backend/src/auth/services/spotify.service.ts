@@ -84,9 +84,19 @@ export class SpotifyService {
   }
 
   /**
-   * Build Spotify authorization URL with PKCE
+   * Build the Spotify authorization URL
+   * @param state - The state
+   * @param codeChallenge - The PKCE code challenge
+   * @param confirmAccount - Ask even a player who has agreed before. Spotify
+   * otherwise goes straight through as whoever this browser is signed in to
+   * there, who on a shared one may be somebody else.
+   * @returns The authorization URL
    */
-  buildAuthUrl(state: string, codeChallenge: string): string {
+  buildAuthUrl(
+    state: string,
+    codeChallenge: string,
+    confirmAccount = false,
+  ): string {
     const scope = SCOPES.join(' ');
 
     const params = new URLSearchParams({
@@ -97,6 +107,7 @@ export class SpotifyService {
       state,
       code_challenge_method: 'S256',
       code_challenge: codeChallenge,
+      ...(confirmAccount && { show_dialog: 'true' }),
     });
 
     return `https://accounts.spotify.com/authorize?${params.toString()}`;

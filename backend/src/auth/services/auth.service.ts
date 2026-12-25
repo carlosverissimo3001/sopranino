@@ -12,7 +12,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { LoginStartResult } from '../types';
 import { UserRepository } from '../repositories/user.repository';
 import { UserEntity } from '../entities/user.entity';
-import { hasCredential } from '../utils/credentials';
+import { hasCompletedSignup, hasCredential } from '../utils/credentials';
 import { hashPassword, verifyPassword } from '../utils/password';
 import { generateName } from '../utils/handle-generator';
 import { EmailVerificationService } from './email-verification.service';
@@ -24,6 +24,14 @@ import { EmailChangeService } from './email-change.service';
 import { UserPreferencesRepository } from '../../user-preferences/repositories/user-preferences.repository';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { USER_RENAMED, UserRenamedEvent } from '../events/user-renamed.event';
+import { SpotifyAccountInUseError } from '../errors/spotify-account-in-use.error';
+import { SpotifyNotLinkedError } from '../errors/spotify-not-linked.error';
+import { SpotifyTokenDto } from '../dto/spotify/spotify-token.dto';
+import { UserProfileDto } from '../dto/user-profile.dto';
+
+export type SpotifyCallbackResult =
+  | { linked: true }
+  | { linked: false; sessionId: string };
 
 @Injectable()
 export class AuthService {
@@ -43,20 +51,44 @@ export class AuthService {
    * Start OAuth flow: generate PKCE, store state, return auth URL
    */
   async startLogin(): Promise<LoginStartResult> {
+    return this.startOAuth();
+  }
+
+  /**
+   * Starts a flow that adds Spotify to the account this session is signed in
+   * to. That account must have a proven way in already. An unconfirmed address
+   * may be somebody else's, and its owner takes the account over by proving
+   * it: a Spotify login added before that would stay behind as a way back in.
+   */
+  async startSpotifyLink(sessionId?: string): Promise<LoginStartResult> {
+    const userId = await this.resolveCurrentUserId(sessionId);
+    const user = userId ? await this.userRepository.findById(userId) : null;
+    if (!user || !hasCompletedSignup(user)) {
+      throw new UnauthorizedException('Sign in to link a Spotify account');
+    }
+    return this.startOAuth(user.id);
+  }
+
+  private async startOAuth(linkUserId?: string): Promise<LoginStartResult> {
     const state = uuidv4();
     const codeVerifier = this.spotifyService.generateCodeVerifier();
     const codeChallenge =
       this.spotifyService.generateCodeChallenge(codeVerifier);
 
-    await this.sessionService.storePkceState(state, codeVerifier);
+    await this.sessionService.storePkceState(state, codeVerifier, linkUserId);
 
-    const authUrl = this.spotifyService.buildAuthUrl(state, codeChallenge);
+    const authUrl = this.spotifyService.buildAuthUrl(
+      state,
+      codeChallenge,
+      !!linkUserId,
+    );
 
     return { authUrl, state };
   }
 
   /**
-   * Handle OAuth callback: exchange code, fetch profile, create session.
+   * Handle OAuth callback: exchange code, fetch profile, create session. A
+   * link leaves the session as it is; a sign-in returns a new one.
    * The current session, if any, is the player signing in — their row is
    * either the one Spotify attaches to, or the one merged into it.
    */
@@ -64,7 +96,7 @@ export class AuthService {
     code: string,
     state: string,
     currentSessionId?: string,
-  ): Promise<string> {
+  ): Promise<SpotifyCallbackResult> {
     // Retrieve and validate PKCE state
     const pkceState = await this.sessionService.consumePkceState(state);
     if (!pkceState) {
@@ -82,6 +114,17 @@ export class AuthService {
     const displayName = profile.displayName || profile.id;
 
     const currentUserId = await this.resolveCurrentUserId(currentSessionId);
+
+    if (pkceState.linkUserId) {
+      await this.linkSpotify(
+        pkceState.linkUserId,
+        currentUserId,
+        profile,
+        tokens,
+      );
+      return { linked: true };
+    }
+
     const existing = await this.userRepository.findBySpotifyUserId(profile.id);
 
     // Only a row with no credentials may be claimed by this sign-in. A session
@@ -92,6 +135,14 @@ export class AuthService {
       ? await this.userRepository.findById(currentUserId)
       : null;
     const claimable = current && !hasCredential(current) ? current : null;
+
+    // Their account has no Spotify and nobody holds this one. Creating a row
+    // would move them to an empty account without a word, and linking it could
+    // join two people who share a browser. Neither is ours to guess, so they
+    // are told how to say which.
+    if (!existing && current && !claimable && !current.spotifyUserId) {
+      throw new SpotifyNotLinkedError();
+    }
 
     if (existing && claimable && claimable.id !== existing.id) {
       await this.accountMergeService.merge(claimable.id, existing.id);
@@ -134,7 +185,52 @@ export class AuthService {
       spotifyUserId: profile.id,
     });
 
-    return sessionId;
+    return { linked: false, sessionId };
+  }
+
+  private async linkSpotify(
+    linkUserId: string,
+    currentUserId: string | undefined,
+    profile: UserProfileDto,
+    tokens: SpotifyTokenDto,
+  ): Promise<void> {
+    // Signed out, or into someone else, since the link started.
+    if (currentUserId !== linkUserId) {
+      throw new UnauthorizedException('The session that started this changed');
+    }
+
+    const user = await this.userRepository.findById(linkUserId);
+    if (!user || !hasCompletedSignup(user)) {
+      throw new UnauthorizedException('Sign in to link a Spotify account');
+    }
+    // Swapping one Spotify account for another is not what this button is for.
+    if (user.spotifyUserId && user.spotifyUserId !== profile.id) {
+      throw new ConflictException('A different Spotify account is linked');
+    }
+
+    if (!user.spotifyUserId) {
+      const holder = await this.userRepository.findBySpotifyUserId(profile.id);
+      if (holder) {
+        if (!(await this.userRepository.releaseUnusedSpotify(profile.id))) {
+          throw new SpotifyAccountInUseError();
+        }
+        await this.sessionService.deleteSessionsForUser(holder.id);
+      }
+      // No name: they have one, and it may be on a leaderboard already.
+      await this.userRepository.attachSpotify(linkUserId, {
+        spotifyUserId: profile.id,
+        avatarUrl: profile.avatarUrl,
+        country: profile.country,
+      });
+    }
+
+    await this.spotifyAuthService.storeTokens(
+      profile.id,
+      tokens.accessToken,
+      tokens.refreshToken,
+      tokens.expiresIn,
+    );
+    await this.sessionService.addSpotifyToSessions(linkUserId, profile.id);
   }
 
   /**

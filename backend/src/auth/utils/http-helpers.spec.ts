@@ -4,10 +4,14 @@ import {
   SPOTIFY_INVITE_ONLY,
   callbackErrorCode,
   GOOGLE_IN_USE,
+  SPOTIFY_IN_USE,
+  SPOTIFY_NOT_LINKED,
   getClearCookieOptions,
   getCookieOptions,
 } from './http-helpers';
 import { GoogleAccountInUseError } from '../errors/google-account-in-use.error';
+import { SpotifyAccountInUseError } from '../errors/spotify-account-in-use.error';
+import { SpotifyNotLinkedError } from '../errors/spotify-not-linked.error';
 
 describe('cookie options', () => {
   const env = process.env.COOKIE_DOMAIN;
@@ -68,6 +72,18 @@ describe('callbackErrorCode', () => {
   it('names a Google account that belongs to someone else', () => {
     expect(callbackErrorCode(new GoogleAccountInUseError())).toBe(
       GOOGLE_IN_USE,
+    );
+  });
+
+  it('names a Spotify account that belongs to someone else', () => {
+    expect(callbackErrorCode(new SpotifyAccountInUseError())).toBe(
+      SPOTIFY_IN_USE,
+    );
+  });
+
+  it('names a Spotify sign-in that has to be a link instead', () => {
+    expect(callbackErrorCode(new SpotifyNotLinkedError())).toBe(
+      SPOTIFY_NOT_LINKED,
     );
   });
 

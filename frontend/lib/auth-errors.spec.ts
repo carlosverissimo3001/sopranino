@@ -15,6 +15,16 @@ describe('authErrorMessage', () => {
     );
   });
 
+  it('explains a Spotify account that belongs to another account', () => {
+    expect(authErrorMessage('spotify_in_use')).toMatch(
+      /already signs in to a different account/,
+    );
+  });
+
+  it('says how to link Spotify when signing in with it was refused', () => {
+    expect(authErrorMessage('spotify_not_linked')).toMatch(/from your profile/);
+  });
+
   // The query string is anyone's to write; it must never reach the page as-is.
   it('never shows an unknown code', () => {
     expect(authErrorMessage('<script>alert(1)</script>')).toBe(

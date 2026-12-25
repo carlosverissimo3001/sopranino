@@ -109,6 +109,21 @@ describe('the site password gate', () => {
     expect(response.headers.get('location')).toBe('https://unpaused.test/');
   });
 
+  test('turns away a link just as it does a sign in', async () => {
+    const response = await proxy(request('/api/auth/spotify/link', SESSION));
+    expect(response.headers.get('location')).toBe('https://unpaused.test/');
+  });
+
+  test('lets the password through to a link', async () => {
+    const response = await proxy(
+      request('/api/auth/spotify/link', {
+        ...SESSION,
+        ...(await accessCookie()),
+      }),
+    );
+    expect(response.status).toBe(200);
+  });
+
   test('lets the password through', async () => {
     const response = await proxy(
       request('/api/auth/login', await accessCookie()),

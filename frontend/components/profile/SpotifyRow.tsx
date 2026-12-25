@@ -1,6 +1,7 @@
 'use client';
 
 import Image from 'next/image';
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Info } from 'lucide-react';
 import {
@@ -14,23 +15,35 @@ import type { AuthMeResponseDto } from '@/sdk';
 const SMALL_BUTTON =
   'cursor-pointer rounded-full border border-fg/15 px-3 py-1 text-xs font-semibold text-fg/70 transition-colors hover:border-fg/30 hover:bg-fg/5 hover:text-fg disabled:cursor-default disabled:opacity-50';
 
+/** Adds Spotify to the account this browser is signed in to. */
+const SPOTIFY_LINK_URL = '/api/auth/spotify/link';
+
 /**
- * Same rule as the backend's: another way in has to survive the unlink, and a
- * password only counts once its address is proven.
+ * Same rule as the backend's, for linking and unlinking alike: the account
+ * needs a way in besides Spotify, and a password only counts once its address
+ * is proven.
  */
-export function canUnlinkSpotify(user: AuthMeResponseDto): boolean {
+export function hasOtherWayIn(user: AuthMeResponseDto): boolean {
   return user.googleLinked || (user.hasPassword && !!user.emailVerified);
 }
 
-type Step = 'idle' | 'confirm' | 'blocked';
+type Step = 'idle' | 'confirm' | 'blocked' | 'unconfirmed';
 
-export function SpotifyRow({ user }: { user: AuthMeResponseDto }) {
+/** `canLink` is the invite: linking takes one of the places Spotify allows. */
+export function SpotifyRow({
+  user,
+  canLink,
+}: {
+  user: AuthMeResponseDto;
+  canLink: boolean;
+}) {
+  const router = useRouter();
   const linked = !!user.spotifyUserId;
   const [step, setStep] = useState<Step>('idle');
   const unlink = useUnlinkSpotify();
 
   const onUnlinkClick = () =>
-    setStep(canUnlinkSpotify(user) ? 'confirm' : 'blocked');
+    setStep(hasOtherWayIn(user) ? 'confirm' : 'blocked');
 
   return (
     <div className="px-5 py-4">
@@ -53,6 +66,21 @@ export function SpotifyRow({ user }: { user: AuthMeResponseDto }) {
             Unlink
           </button>
         )}
+        {!linked &&
+          canLink &&
+          (hasOtherWayIn(user) ? (
+            <a href={SPOTIFY_LINK_URL} className={SMALL_BUTTON}>
+              Link
+            </a>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setStep('unconfirmed')}
+              className={SMALL_BUTTON}
+            >
+              Link
+            </button>
+          ))}
         {/* A popover rather than a tooltip, so a tap on a phone opens it. */}
         <Popover>
           <PopoverTrigger
@@ -70,6 +98,15 @@ export function SpotifyRow({ user }: { user: AuthMeResponseDto }) {
           </PopoverContent>
         </Popover>
       </div>
+
+      {step === 'unconfirmed' && (
+        <p
+          role="status"
+          className="mt-3 pl-11 text-xs leading-relaxed text-fg/60"
+        >
+          Confirm your email first, then you can link Spotify.
+        </p>
+      )}
 
       {step === 'blocked' && (
         <div
@@ -106,7 +143,14 @@ export function SpotifyRow({ user }: { user: AuthMeResponseDto }) {
             <button
               type="button"
               onClick={() =>
-                unlink.mutate(undefined, { onSuccess: () => setStep('idle') })
+                unlink.mutate(undefined, {
+                  onSuccess: () => {
+                    setStep('idle');
+                    // Unlinking may have dropped the cookie `canLink` was
+                    // read from, which only the server can see.
+                    router.refresh();
+                  },
+                })
               }
               disabled={unlink.isPending}
               className="cursor-pointer rounded-full bg-red-500/90 px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-red-500 disabled:cursor-default disabled:opacity-50"
