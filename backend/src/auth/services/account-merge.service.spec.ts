@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { GameMode } from '@prisma/client';
+import { GameMode, GameStatus } from '@prisma/client';
 import { AccountMergeService } from './account-merge.service';
 import { PrismaService } from '@prisma/prisma.service';
 
@@ -41,7 +41,11 @@ const mockPrismaService = {
     create: jest.fn(),
     deleteMany: jest.fn(),
   },
-  gameSession: { updateMany: jest.fn() },
+  gameSession: {
+    findMany: jest.fn(),
+    update: jest.fn(),
+    updateMany: jest.fn(),
+  },
   gauntletRun: { updateMany: jest.fn() },
   multiplayerRoom: { updateMany: jest.fn() },
   roomPlayer: { findMany: jest.fn(), update: jest.fn(), delete: jest.fn() },
@@ -58,6 +62,7 @@ describe('AccountMergeService', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
     mockPrismaService.roomPlayer.findMany.mockResolvedValue([]);
+    mockPrismaService.gameSession.findMany.mockResolvedValue([]);
     mockPrismaService.user.findUniqueOrThrow.mockImplementation(
       ({ where }: { where: { id: string } }) =>
         Promise.resolve({
@@ -267,6 +272,69 @@ describe('AccountMergeService', () => {
       where: { userId: SOURCE },
       data: { userId: SURVIVOR },
     });
+  });
+
+  describe('when both played the same daily', () => {
+    const DATE = new Date('2026-12-25');
+
+    function withDailies(source: GameStatus, survivor: GameStatus) {
+      mockPrismaService.stats.findMany.mockResolvedValue([]);
+      mockPrismaService.gameSession.findMany.mockImplementation(
+        ({ where }: { where: { userId: string } }) =>
+          Promise.resolve(
+            where.userId === SOURCE
+              ? [
+                  { id: 'guest-daily', dailyDate: DATE, status: source },
+                  {
+                    id: 'guest-only',
+                    dailyDate: new Date('2026-12-24'),
+                    status: GameStatus.WON,
+                  },
+                ]
+              : [
+                  {
+                    id: 'account-daily',
+                    dailyDate: new Date(DATE),
+                    status: survivor,
+                  },
+                ],
+          ),
+      );
+    }
+
+    it.each([
+      [GameStatus.WON, GameStatus.LOST, 'guest-daily', {}],
+      [GameStatus.WON, GameStatus.PLAYING, 'account-daily', closed()],
+      [GameStatus.PLAYING, GameStatus.LOST, 'guest-daily', closed()],
+      [GameStatus.PLAYING, GameStatus.PLAYING, 'guest-daily', closed()],
+    ])(
+      'with the guest %s and the account %s, %s gives up the date',
+      async (source, survivor, loser, extra) => {
+        withDailies(source, survivor);
+
+        await service.merge(SOURCE, SURVIVOR);
+
+        expect(mockPrismaService.gameSession.update.mock.calls).toEqual([
+          [{ where: { id: loser }, data: { dailyDate: null, ...extra } }],
+        ]);
+      },
+    );
+
+    it('gives up the date before the games change hands', async () => {
+      withDailies(GameStatus.WON, GameStatus.WON);
+
+      await service.merge(SOURCE, SURVIVOR);
+
+      const [released] =
+        mockPrismaService.gameSession.update.mock.invocationCallOrder;
+      const [moved] =
+        mockPrismaService.gameSession.updateMany.mock.invocationCallOrder;
+      expect(released).toBeLessThan(moved);
+    });
+
+    function closed() {
+      return { status: GameStatus.ABANDONED };
+    }
   });
 
   it('refuses to merge away a row that has an account', async () => {

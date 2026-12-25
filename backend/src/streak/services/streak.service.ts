@@ -10,6 +10,7 @@ import { GameMode, StreakFreezeUsage } from '@prisma/client';
 import { GameStatsEntity } from '../../game/entities/game-stats.entity';
 import { GameStatsService } from '../../game/services/game-stats.service';
 import { UserPreferencesService } from '../../user-preferences/services/user-preferences.service';
+import { lastWinDay } from '../utils/daily-streak';
 import { StreakStatusDto } from '../dto/streak-status.dto';
 import {
   startOfDay,
@@ -34,9 +35,7 @@ export class StreakService {
 
     const timezone = await this.userPreferencesService.getUserTimezone(user.id);
     const today = startOfDay(new TZDate(new Date(), timezone));
-    const lastWin = stats.lastWinDate
-      ? startOfDay(new TZDate(stats.lastWinDate, timezone))
-      : null;
+    const lastWin = lastWinDay(stats, timezone);
 
     let playedToday = false;
     let gapDays = 0;
@@ -45,7 +44,7 @@ export class StreakService {
     if (lastWin) {
       const daysDiff = differenceInCalendarDays(today, lastWin);
 
-      if (daysDiff === 0) {
+      if (daysDiff <= 0) {
         playedToday = true;
       } else if (daysDiff === 1) {
         // Won yesterday, streak continues if they win today
@@ -100,9 +99,7 @@ export class StreakService {
 
     const timezone = await this.userPreferencesService.getUserTimezone(user.id);
     const today = startOfDay(new TZDate(new Date(), timezone));
-    const lastWin = stats.lastWinDate
-      ? startOfDay(new TZDate(stats.lastWinDate, timezone))
-      : null;
+    const lastWin = lastWinDay(stats, timezone);
 
     if (!lastWin || stats.currentStreak === 0) {
       throw new BadRequestException('No streak to save');

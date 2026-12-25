@@ -24,6 +24,7 @@ function makeStats(overrides: Partial<GameStatsEntity> = {}): GameStatsEntity {
 
 const mockGameStatsRepository = {
   findByUserId: jest.fn(),
+  findLastSongWon: jest.fn(),
   upsert: jest.fn(),
   update: jest.fn(),
 };
@@ -341,6 +342,42 @@ describe('GameStatsService', () => {
       expect(mockGameStatsRepository.update).toHaveBeenCalledWith(
         USER_ID,
         expect.objectContaining({ currentStreak: 8 }),
+        GameMode.DAILY,
+      );
+    });
+
+    it('keeps the streak of a player who had already played the day between', async () => {
+      // Won on the evening of the 13th in Los Angeles, when that evening was
+      // still handed the 14th's song. The 14th had nothing left to play.
+      mockUserPreferencesService.getUserTimezone.mockResolvedValue(
+        'America/Los_Angeles',
+      );
+      mockGameStatsRepository.upsert.mockResolvedValue(
+        makeStats({
+          lastWinDate: new Date('2026-03-14T02:30:00.000Z'),
+          currentStreak: 19,
+        }),
+      );
+      mockGameStatsRepository.findLastSongWon.mockResolvedValue(
+        new Date('2026-03-14T00:00:00.000Z'),
+      );
+      const dailyDate = new Date('2026-03-15T00:00:00.000Z');
+
+      await service.recordFinishedGame({
+        userId: USER_ID,
+        lastGameRound: 1,
+        mode: GameMode.DAILY,
+        dailyDate,
+      });
+
+      // Only earlier songs count: this one may already be saved as won.
+      expect(mockGameStatsRepository.findLastSongWon).toHaveBeenCalledWith(
+        USER_ID,
+        dailyDate,
+      );
+      expect(mockGameStatsRepository.update).toHaveBeenCalledWith(
+        USER_ID,
+        expect.objectContaining({ currentStreak: 20 }),
         GameMode.DAILY,
       );
     });

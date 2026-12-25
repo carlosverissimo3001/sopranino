@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { queryKeys } from '@/lib/queryKeys';
 import { useUserPreferences } from './useUserPreferences';
 import { useUpdateUserPreferences } from './useUpdateUserPreferences';
 
@@ -17,6 +19,7 @@ export function useTimezoneSync({
 }: UseTimezoneSyncOptions = {}) {
   const { data: preferences } = useUserPreferences();
   const { mutate: updatePreferences } = useUpdateUserPreferences();
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     if (!enabled || !preferences) return;
@@ -24,6 +27,13 @@ export function useTimezoneSync({
     const browserTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     if (!browserTimezone || preferences.timezone === browserTimezone) return;
 
-    updatePreferences({ timezone: browserTimezone });
-  }, [enabled, preferences, updatePreferences]);
+    updatePreferences(
+      { timezone: browserTimezone },
+      {
+        // Whether today's daily is played depends on which day it is there.
+        onSuccess: () =>
+          queryClient.invalidateQueries({ queryKey: queryKeys.me.status }),
+      },
+    );
+  }, [enabled, preferences, updatePreferences, queryClient]);
 }

@@ -4,6 +4,15 @@ import { UserPreferencesRepository } from '../repositories/user-preferences.repo
 import { UserPreferenceDto } from '../dto/user-preference.dto';
 import { UpdateUserPreferenceDto } from '../dto/update-user-preference.dto';
 
+function isTimezone(timezone: string): boolean {
+  try {
+    Intl.DateTimeFormat('en-US', { timeZone: timezone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 @Injectable()
 export class UserPreferencesService {
   private readonly logger = new Logger(UserPreferencesService.name);
@@ -40,6 +49,14 @@ export class UserPreferencesService {
     return await this.userPreferencesRepository.upsert(userId, dto);
   }
 
+  /** Saves where the player is, if that is news and a zone we can use. */
+  async setTimezone(userId: string, timezone: string): Promise<void> {
+    const { timezone: saved } = await this.get(userId);
+    if (saved !== timezone && isTimezone(timezone)) {
+      await this.userPreferencesRepository.upsert(userId, { timezone });
+    }
+  }
+
   /**
    * Resolves the user's IANA timezone, falling back to 'UTC' if unset or invalid.
    * @param userId The ID of the user whose timezone is being resolved.
@@ -51,14 +68,12 @@ export class UserPreferencesService {
     if (!timezone) {
       return 'UTC';
     }
-    try {
-      Intl.DateTimeFormat('en-US', { timeZone: timezone });
-      return timezone;
-    } catch {
+    if (!isTimezone(timezone)) {
       this.logger.warn(
         `Invalid timezone "${timezone}" for user ${userId}, falling back to UTC`,
       );
       return 'UTC';
     }
+    return timezone;
   }
 }
