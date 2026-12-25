@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { GameMode } from '@prisma/client';
 import { StreakService } from './streak.service';
 import { PrismaService } from '@prisma/prisma.service';
@@ -8,6 +8,13 @@ import { GameStatsService } from '../../game/services/game-stats.service';
 import { GameStatsEntity } from '../../game/entities/game-stats.entity';
 import { UserPreferencesService } from '../../user-preferences/services/user-preferences.service';
 import { subDays, startOfDay } from 'date-fns';
+
+jest.mock('@transaction/transaction.store', () => ({
+  ...jest.requireActual('@transaction/transaction.store'),
+  getBasePrismaClient: () => ({
+    $transaction: (fn: (tx: unknown) => Promise<unknown>) => fn({}),
+  }),
+}));
 
 // ── Constants ────────────────────────────────────────────────────────
 
@@ -51,9 +58,8 @@ const mockPrismaService = {
     findMany: jest.fn(),
     create: jest.fn(),
   },
-  user: { update: jest.fn() },
-  stats: { update: jest.fn() },
-  $transaction: jest.fn(),
+  user: { updateMany: jest.fn() },
+  stats: { updateMany: jest.fn() },
 };
 
 const mockAuthService = {
@@ -261,39 +267,76 @@ describe('StreakService', () => {
       );
     });
 
-    it('should execute transaction with correct data on successful freeze', async () => {
-      // lastWin 3 days ago → gapDays = 2
+    describe('with two missed days and the freezes to cover them', () => {
       const lastWin = subDays(TODAY, 3);
 
-      mockPrismaService.$transaction.mockResolvedValue(undefined);
-      mockAuthService.getUserBySessionId
-        .mockResolvedValueOnce(makeUser({ streakFreezes: 5 }))
-        .mockResolvedValueOnce(makeUser({ streakFreezes: 3 }));
-
-      mockGameStatsService.getDailyStats
-        .mockResolvedValueOnce(
+      beforeEach(() => {
+        mockAuthService.getUserBySessionId.mockResolvedValue(
+          makeUser({ streakFreezes: 5 }),
+        );
+        mockGameStatsService.getDailyStats.mockResolvedValue(
           makeDailyStats({ lastWinDate: lastWin, currentStreak: 5 }),
-        )
-        .mockResolvedValueOnce(makeDailyStats({ currentStreak: 7 }));
+        );
+        mockPrismaService.stats.updateMany.mockResolvedValue({ count: 1 });
+        mockPrismaService.user.updateMany.mockResolvedValue({ count: 1 });
+      });
 
-      await service.useFreeze(SESSION_ID);
+      it('moves the streak over the gap, pays for it and records it', async () => {
+        await service.useFreeze(SESSION_ID);
 
-      expect(mockPrismaService.$transaction).toHaveBeenCalledTimes(1);
-      const txArg = mockPrismaService.$transaction.mock.calls[0][0];
-      expect(txArg).toHaveLength(3);
-
-      expect(mockPrismaService.user.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { id: USER_ID },
+        expect(mockPrismaService.stats.updateMany).toHaveBeenCalledWith({
+          where: {
+            userId: USER_ID,
+            mode: GameMode.DAILY,
+            lastWinDate: lastWin,
+            currentStreak: 5,
+          },
+          data: {
+            lastWinDate: subDays(TODAY, 1),
+            currentStreak: 7,
+            bestStreak: 10,
+          },
+        });
+        expect(mockPrismaService.user.updateMany).toHaveBeenCalledWith({
+          where: { id: USER_ID, streakFreezes: { gte: 2 } },
           data: { streakFreezes: { decrement: 2 } },
-        }),
-      );
-      expect(mockPrismaService.stats.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { userId_mode: { userId: USER_ID, mode: GameMode.DAILY } },
-        }),
-      );
-      expect(mockPrismaService.streakFreezeUsage.create).toHaveBeenCalled();
+        });
+        expect(mockPrismaService.streakFreezeUsage.create).toHaveBeenCalledWith(
+          {
+            data: {
+              userId: USER_ID,
+              freezesUsed: 2,
+              gapDays: 2,
+              streakAtTime: 5,
+              coveredFrom: subDays(TODAY, 2),
+              coveredTo: subDays(TODAY, 1),
+            },
+          },
+        );
+      });
+
+      it('pays nothing when another request has already moved the streak', async () => {
+        mockPrismaService.stats.updateMany.mockResolvedValue({ count: 0 });
+
+        await expect(service.useFreeze(SESSION_ID)).rejects.toThrow(
+          ConflictException,
+        );
+        expect(mockPrismaService.user.updateMany).not.toHaveBeenCalled();
+        expect(
+          mockPrismaService.streakFreezeUsage.create,
+        ).not.toHaveBeenCalled();
+      });
+
+      it('fails, undoing the streak, when the freezes went in the meantime', async () => {
+        mockPrismaService.user.updateMany.mockResolvedValue({ count: 0 });
+
+        await expect(service.useFreeze(SESSION_ID)).rejects.toThrow(
+          'Not enough freezes',
+        );
+        expect(
+          mockPrismaService.streakFreezeUsage.create,
+        ).not.toHaveBeenCalled();
+      });
     });
   });
 });
