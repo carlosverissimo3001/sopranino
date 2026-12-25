@@ -20,6 +20,7 @@ import { TrackGroupService } from '@/track-group/services/track-group.service';
 import { TrackService } from '@/track/services/track.service';
 import { AppLoggerService } from '../../logger/logger.service';
 import { TrackDto } from '../../track/dto/track.dto';
+import { pickDeadline } from '../../track/utils/pick-deadline';
 import { evaluateGuess } from '../../game/utils/guess-evaluator';
 import { GuessResult } from '../../game/consts';
 import { GauntletRunRepository } from '../repositories/gauntlet-run.repository';
@@ -49,6 +50,9 @@ import { LeaderboardPeriod } from '../dto/get-leaderboard.dto';
 import { LIKED_SONGS_ID_SUFFIX } from '../../consts';
 import { differenceInSeconds, formatDate } from 'date-fns';
 
+/** What a pick needs to know of a run, which may not exist yet. */
+type RunSource = Pick<GauntletRunEntity, 'source' | 'sourceId'>;
+
 @Injectable()
 export class GauntletService {
   private readonly logger: AppLoggerService;
@@ -65,7 +69,7 @@ export class GauntletService {
     this.logger = appLogger.child(GauntletService.name);
   }
 
-  @Transactional()
+  /** Not a transaction: the first song waits on Deezer. */
   async startRun(
     sessionId: string,
     dto: StartRunDto,
@@ -114,46 +118,60 @@ export class GauntletService {
       };
     }
 
-    // Close the one they walked away from, at the score it reached, so it
-    // keeps its place in their history instead of blocking the next run.
-    if (existing) {
-      await this.gauntletRunRepository.endRun(
-        existing.id,
-        GauntletEndReason.QUIT,
-      );
-    }
-
-    const run = await this.gauntletRunRepository.create({
+    const sourceId = wanted ?? undefined;
+    const { trackId, previewUrl } = await this.pickNextTrack(
+      sessionId,
+      { source: runSource, sourceId },
+      [],
+    );
+    const run = await this.openRun({
+      closes: existing?.id,
       userId,
       difficulty,
       source: runSource,
-      sourceId: trackGroupId ?? playlistId ?? null,
-    });
-    const snippetDuration = GAUNTLET_SNIPPET_DURATIONS[difficulty];
-
-    const { trackId, previewUrl } = await this.pickNextTrack(
-      sessionId,
-      run,
-      [],
-    );
-
-    const updated = await this.gauntletRunRepository.setCurrentTrack(
-      run.id,
+      sourceId: wanted,
       trackId,
-      [trackId],
-    );
+    });
 
     return {
-      runId: updated.id,
-      score: updated.score,
-      status: updated.status,
+      runId: run.id,
+      score: run.score,
+      status: run.status,
       difficulty,
       previewUrl,
-      snippetDuration,
+      snippetDuration: GAUNTLET_SNIPPET_DURATIONS[difficulty],
     };
   }
 
+  /**
+   * Closes the run they walked away from, at the score it reached, so it keeps
+   * its place in their history instead of blocking the next one. Left until
+   * there is a song to replace it with, so a failed start costs nothing.
+   */
   @Transactional()
+  private async openRun({
+    closes,
+    trackId,
+    ...run
+  }: {
+    closes?: string;
+    userId: string;
+    difficulty: GauntletDifficulty;
+    source: GauntletSource;
+    sourceId: string | null;
+    trackId: string;
+  }): Promise<GauntletRunEntity> {
+    if (closes) {
+      await this.gauntletRunRepository.quitIfPlaying(closes);
+    }
+    const { id } = await this.gauntletRunRepository.create(run);
+    return this.gauntletRunRepository.setCurrentTrack(id, trackId, [trackId]);
+  }
+
+  /**
+   * Not a transaction: a right answer looks for the next song, which waits on
+   * Deezer. Each outcome is one guarded write instead.
+   */
   async submitGuess(
     sessionId: string,
     runId: string,
@@ -238,21 +256,27 @@ export class GauntletService {
       };
     }
 
-    // Correct guess: claim the song, then advance to the next track
-    const scored = await this.gauntletRunRepository.claimCorrect(run.id, guard);
-    if (!scored) {
-      throw new ConflictException('This song was already answered');
-    }
-    const snippetDuration = GAUNTLET_SNIPPET_DURATIONS[run.difficulty];
+    // The next song is found before the point is claimed. The other way round,
+    // the run would sit on an answered song for as long as Deezer takes, and a
+    // second guess sent in that time would score it again.
+    const next = await this.pickNextTrack(sessionId, run, run.trackIds).catch(
+      (err: Error) => {
+        this.logger.warn(
+          `Could not pick next track for run ${run.id}: ${err.message}`,
+        );
+        return null;
+      },
+    );
 
-    try {
-      const next = await this.pickNextTrack(sessionId, run, run.trackIds);
-
-      await this.gauntletRunRepository.setCurrentTrack(run.id, next.trackId, [
-        ...run.trackIds,
-        next.trackId,
-      ]);
-
+    if (next) {
+      const scored = await this.gauntletRunRepository.claimCorrect(
+        run.id,
+        guard,
+        { trackId: next.trackId, trackIds: [...run.trackIds, next.trackId] },
+      );
+      if (!scored) {
+        throw new ConflictException('This song was already answered');
+      }
       return {
         correct: true,
         runOver: false,
@@ -260,32 +284,33 @@ export class GauntletService {
         status: scored.status,
         actualTrack,
         nextPreviewUrl: next.previewUrl,
-        nextSnippetDuration: snippetDuration,
-      };
-    } catch (err) {
-      // If we can't find another track, end the run gracefully
-      this.logger.warn(
-        `Could not pick next track for run ${run.id}: ${(err as Error).message}`,
-      );
-      const [prevPersonalBest, prevDailyBest] = await Promise.all([
-        this.gauntletRunRepository.findPersonalBest(userId),
-        this.gauntletRunRepository.findDailyBest(userId),
-      ]);
-      const ended = await this.gauntletRunRepository.endRun(
-        run.id,
-        GauntletEndReason.QUIT,
-      );
-      return {
-        correct: true,
-        runOver: true,
-        score: ended.score,
-        status: ended.status,
-        actualTrack,
-        isNewPersonalBest: ended.score > prevPersonalBest,
-        isNewDailyBest: ended.score > prevDailyBest,
-        guessedTracks: await this.guessedTracks(run.trackIds),
+        nextSnippetDuration: GAUNTLET_SNIPPET_DURATIONS[run.difficulty],
       };
     }
+
+    // No song left to play: the point counts, and the run ends on it.
+    const [prevPersonalBest, prevDailyBest] = await Promise.all([
+      this.gauntletRunRepository.findPersonalBest(userId),
+      this.gauntletRunRepository.findDailyBest(userId),
+    ]);
+    const ended = await this.gauntletRunRepository.claimCorrectAndEnd(
+      run.id,
+      GauntletEndReason.QUIT,
+      guard,
+    );
+    if (!ended) {
+      throw new ConflictException('This song was already answered');
+    }
+    return {
+      correct: true,
+      runOver: true,
+      score: ended.score,
+      status: ended.status,
+      actualTrack,
+      isNewPersonalBest: ended.score > prevPersonalBest,
+      isNewDailyBest: ended.score > prevDailyBest,
+      guessedTracks: await this.guessedTracks(run.trackIds),
+    };
   }
 
   private async guessedTracks(trackIds: string[]): Promise<ActualTrackDto[]> {
@@ -531,7 +556,7 @@ export class GauntletService {
    */
   private async pickNextTrack(
     sessionId: string,
-    run: GauntletRunEntity,
+    run: RunSource,
     usedTrackIds: string[],
   ): Promise<{ trackId: string; previewUrl: string }> {
     if (
@@ -546,7 +571,12 @@ export class GauntletService {
     let sawAnyTracks = false;
     let sawAnyUnusedTracks = false;
 
-    for (let batch = 0; batch < GAUNTLET_MAX_SAMPLING_BATCHES; batch++) {
+    const outOfTime = pickDeadline();
+    for (
+      let batch = 0;
+      batch < GAUNTLET_MAX_SAMPLING_BATCHES && !outOfTime();
+      batch++
+    ) {
       const spotifyTracks = await this.fetchPlaylistTracks(
         sessionId,
         playlistId,
@@ -572,7 +602,7 @@ export class GauntletService {
         shuffled.length,
       );
 
-      for (let i = 0; i < maxAttempts; i++) {
+      for (let i = 0; i < maxAttempts && !outOfTime(); i++) {
         const spotifyTrack = shuffled[i];
         try {
           const withPreview = await this.trackService.getTrackWithPreview(
@@ -635,7 +665,8 @@ export class GauntletService {
   ): Promise<{ trackId: string; previewUrl: string }> {
     const tried = [...usedTrackIds];
 
-    for (let i = 0; i < GAUNTLET_MAX_PREVIEW_ATTEMPTS; i++) {
+    const outOfTime = pickDeadline();
+    for (let i = 0; i < GAUNTLET_MAX_PREVIEW_ATTEMPTS && !outOfTime(); i++) {
       const track = await this.poolService.pickTrack(tried, trackGroupId);
       try {
         const previewUrl = await this.trackService.resolvePreview(track);
@@ -659,7 +690,7 @@ export class GauntletService {
    * The run says what it draws from, so a guess cannot quietly move it to
    * another playlist mid-run.
    */
-  private sourcePlaylistId(run: GauntletRunEntity): string {
+  private sourcePlaylistId(run: RunSource): string {
     if (run.source !== GauntletSource.PLAYLIST || !run.sourceId) {
       throw new BadRequestException('This run has no playlist to draw from');
     }

@@ -13,7 +13,10 @@ import {
 } from '@prisma/client';
 import { StartRunDto } from '../dto/start-run.dto';
 import type { PrismaClient } from '@prisma/client';
-import { setBasePrismaClient } from '@transaction/transaction.store';
+import {
+  setBasePrismaClient,
+  transactionStorage,
+} from '@transaction/transaction.store';
 import { GauntletService } from './gauntlet.service';
 import { GauntletRunRepository } from '../repositories/gauntlet-run.repository';
 import { AuthService } from '@auth/services/auth.service';
@@ -277,8 +280,9 @@ describe('GauntletService and the source a run draws from', () => {
     findActiveRun: jest.fn(),
     findById: jest.fn(),
     setCurrentTrack: jest.fn(),
-    incrementScore: jest.fn(),
     endRun: jest.fn(),
+    quitIfPlaying: jest.fn(),
+    claimCorrectAndEnd: jest.fn(),
     claimCorrect: jest.fn(),
     claimEnd: jest.fn(),
     findPersonalBest: jest.fn(),
@@ -323,11 +327,13 @@ describe('GauntletService and the source a run draws from', () => {
       Promise.resolve(run({ ...params, id: RUN_ID })),
     );
     repo.setCurrentTrack.mockImplementation(() => Promise.resolve(run()));
-    repo.incrementScore.mockResolvedValue(run({ score: 1 }));
     repo.claimCorrect.mockResolvedValue(run({ score: 1 }));
     // A guess that ends the run wins its claim unless a test says otherwise.
     repo.claimEnd.mockImplementation((id: string, reason: GauntletEndReason) =>
       repo.endRun(id, reason),
+    );
+    repo.claimCorrectAndEnd.mockImplementation(
+      (id: string, reason: GauntletEndReason) => repo.endRun(id, reason),
     );
     repo.findPersonalBest.mockResolvedValue(0);
     repo.findDailyBest.mockResolvedValue(0);
@@ -404,7 +410,42 @@ describe('GauntletService and the source a run draws from', () => {
       startDto({ playlistId: 'playlist-now' }),
     );
 
-    expect(repo.endRun).toHaveBeenCalledWith(RUN_ID, GauntletEndReason.QUIT);
+    expect(repo.quitIfPlaying).toHaveBeenCalledWith(RUN_ID);
+  });
+
+  it('keeps the run they had when no song can be found for a new one', async () => {
+    repo.findActiveRun.mockResolvedValue(
+      run({ sourceId: 'playlist-1', currentTrackId: 'track-1' }),
+    );
+    trackService.resolvePreview.mockResolvedValue(null);
+
+    await expect(
+      service.startRun(SESSION_ID, {
+        source: GauntletSource.CURATED,
+        difficulty: GauntletDifficulty.MEDIUM,
+      }),
+    ).rejects.toThrow('No tracks with preview audio');
+
+    expect(repo.quitIfPlaying).not.toHaveBeenCalled();
+    expect(repo.create).not.toHaveBeenCalled();
+  });
+
+  // Ten starts waiting on a slow Deezer once held every connection there was.
+  it('holds no transaction while it looks for a song', async () => {
+    const inTransaction: boolean[] = [];
+    trackService.resolvePreview.mockImplementation(() => {
+      inTransaction.push(!!transactionStorage.getStore()?.tx);
+      return Promise.resolve('https://example.test/p.mp3');
+    });
+
+    await service.startRun(SESSION_ID, {
+      source: GauntletSource.CURATED,
+      difficulty: GauntletDifficulty.MEDIUM,
+    });
+    repo.findById.mockResolvedValue(run({ source: GauntletSource.CURATED }));
+    await service.submitGuess(SESSION_ID, RUN_ID, { trackId: 'track-1' });
+
+    expect(inTransaction).toEqual([false, false]);
   });
 
   it('does not resume a playlist run when the pool was asked for', async () => {
@@ -580,7 +621,6 @@ describe('GauntletService and the source a run draws from', () => {
     await expect(
       service.submitGuess(SESSION_ID, RUN_ID, { trackId: 'track-1' }),
     ).rejects.toThrow(ConflictException);
-    expect(repo.setCurrentTrack).not.toHaveBeenCalled();
   });
 
   it('claims the song against the run as the guess read it', async () => {
@@ -591,7 +631,27 @@ describe('GauntletService and the source a run draws from', () => {
     expect(repo.claimCorrect).toHaveBeenCalledWith(
       RUN_ID,
       expect.objectContaining({ score: 4 }),
+      expect.anything(),
     );
+  });
+
+  // Claimed first, the run would sit on an answered song while Deezer is asked
+  // for the next, and a second guess in that time would score it again.
+  it('finds the next song before it claims the point, and moves on in the same write', async () => {
+    repo.findById.mockResolvedValue(
+      run({ source: GauntletSource.CURATED, trackIds: ['track-1'] }),
+    );
+    trackService.resolvePreview.mockImplementation(() => {
+      expect(repo.claimCorrect).not.toHaveBeenCalled();
+      return Promise.resolve('https://example.test/p.mp3');
+    });
+
+    await service.submitGuess(SESSION_ID, RUN_ID, { trackId: 'track-1' });
+
+    expect(repo.claimCorrect).toHaveBeenCalledWith(RUN_ID, expect.anything(), {
+      trackId: 'pool-track-1',
+      trackIds: ['track-1', 'pool-track-1'],
+    });
   });
 
   it('ends a run whose source was never recorded rather than guessing at one', async () => {

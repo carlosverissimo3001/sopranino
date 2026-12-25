@@ -3,7 +3,12 @@ import { transactionStorage, getBasePrismaClient } from './transaction.store';
 
 const TRANSACTIONAL_KEY = Symbol('transactional');
 
-const DEFAULT_TIMEOUT_MS = 30000;
+/**
+ * Long enough for any set of writes, short enough that waiting on another
+ * service inside a transaction fails in testing rather than in production. Work
+ * that is slow because it writes a lot asks for longer by name.
+ */
+const DEFAULT_TIMEOUT_MS = 5_000;
 
 export interface TransactionalOptions {
   isolationLevel?: Prisma.TransactionIsolationLevel;
