@@ -95,10 +95,15 @@ export class GameService {
     sessionId: string,
     params: StartGameDto,
   ): Promise<GameStateDto> {
-    const { playlistId, trackGroupId, mode, fameTier } = params;
+    const { playlistId, trackGroupId, mode, fameTier, timezone } = params;
     const user = await this.authService.getUserBySessionId(sessionId);
     const userId = user.id;
 
+    // A first daily is often a player's first request, before anything has
+    // told us where they are, and it is the date there that picks the song.
+    if (mode === GameMode.DAILY && timezone) {
+      await this.userPreferencesService.setTimezone(userId, timezone);
+    }
     const userTimezone =
       await this.userPreferencesService.getUserTimezone(userId);
 
@@ -531,6 +536,7 @@ export class GameService {
         userId: game.userId,
         lastGameRound,
         mode: game.mode,
+        dailyDate: game.dailyDate,
       });
     }
 

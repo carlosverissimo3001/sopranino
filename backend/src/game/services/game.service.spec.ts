@@ -114,6 +114,7 @@ describe('GameService', () => {
   const mockUserPreferencesService = {
     get: jest.fn(),
     getUserTimezone: jest.fn().mockResolvedValue('UTC'),
+    setTimezone: jest.fn(),
   };
 
   const mockTrackGroupService = {
@@ -790,6 +791,23 @@ describe('GameService', () => {
           dailyDate: MONDAY,
         }),
       );
+    });
+
+    it('learns where the player is before choosing the date', async () => {
+      await service.startGame(OWNER_SESSION_ID, {
+        mode: GameMode.DAILY,
+        timezone: 'America/Los_Angeles',
+      });
+
+      expect(mockUserPreferencesService.setTimezone).toHaveBeenCalledWith(
+        OWNER_USER_ID,
+        'America/Los_Angeles',
+      );
+      const [saved] =
+        mockUserPreferencesService.setTimezone.mock.invocationCallOrder;
+      const [read] =
+        mockUserPreferencesService.getUserTimezone.mock.invocationCallOrder;
+      expect(saved).toBeLessThan(read);
     });
 
     it('hands back the daily already started instead of a second one', async () => {

@@ -33,4 +33,10 @@ export class GameStatsEntity {
     type: Date,
   })
   lastWinDate?: Date;
+
+  @ApiPropertyOptional({
+    description: 'Latest date whose daily song the user won',
+    type: Date,
+  })
+  lastSongWon?: Date;
 }

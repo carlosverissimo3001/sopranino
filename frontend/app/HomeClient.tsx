@@ -34,7 +34,7 @@ export function HomeClient({
   // asks for the library rather than for an account.
   const hasSpotify = !!user?.hasLinkedAccount;
 
-  useTimezoneSync({ enabled: hasSpotify });
+  useTimezoneSync({ enabled: !!user });
   useSpotifyReturnMark(hasSpotify);
 
   // Detect post-OAuth pending redirect synchronously on mount so we can

@@ -37,4 +37,15 @@ export class StartGameDto {
   })
   @IsEnum(GameMode)
   mode: GameMode;
+
+  @ApiPropertyOptional({
+    description:
+      "The player's IANA timezone. A daily is the song of the date there.",
+    example: 'America/New_York',
+  })
+  @IsNotNullableOptional()
+  // Not checked for being a zone: a browser that cannot tell where it is
+  // sends a made-up one, and that must not stop anyone playing.
+  @IsString()
+  timezone?: string;
 }

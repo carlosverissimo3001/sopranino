@@ -106,6 +106,24 @@ describe('StreakService', () => {
   // ── getStreakStatus ──────────────────────────────────────────────
 
   describe('getStreakStatus', () => {
+    it('does not call a day missed when its song was won the evening before', async () => {
+      mockAuthService.getUserBySessionId.mockResolvedValue(makeUser());
+      mockUserPreferencesService.getUserTimezone.mockResolvedValueOnce(
+        'America/Los_Angeles',
+      );
+      mockGameStatsService.getDailyStats.mockResolvedValue(
+        makeDailyStats({
+          lastWinDate: new Date('2026-03-14T02:30:00.000Z'),
+          lastSongWon: new Date('2026-03-14T00:00:00.000Z'),
+        }),
+      );
+
+      await expect(service.getStreakStatus(SESSION_ID)).resolves.toMatchObject({
+        streakAtRisk: false,
+        gapDays: 0,
+      });
+    });
+
     it('should return playedToday=true when user won today', async () => {
       mockAuthService.getUserBySessionId.mockResolvedValue(makeUser());
       mockGameStatsService.getDailyStats.mockResolvedValue(

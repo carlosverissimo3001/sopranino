@@ -51,6 +51,12 @@ export interface StartGameDto {
      * @memberof StartGameDto
      */
     mode: StartGameDtoModeEnum;
+    /**
+     * The player's IANA timezone. A daily is the song of the date there.
+     * @type {string}
+     * @memberof StartGameDto
+     */
+    timezone?: string;
 }
 
 
@@ -88,6 +94,7 @@ export function StartGameDtoFromJSONTyped(json: any, ignoreDiscriminator: boolea
         'trackGroupId': json['trackGroupId'] == null ? undefined : json['trackGroupId'],
         'fameTier': json['fameTier'] == null ? undefined : FameTierFromJSON(json['fameTier']),
         'mode': json['mode'],
+        'timezone': json['timezone'] == null ? undefined : json['timezone'],
     };
 }
 
@@ -106,6 +113,7 @@ export function StartGameDtoToJSONTyped(value?: StartGameDto | null, ignoreDiscr
         'trackGroupId': value['trackGroupId'],
         'fameTier': FameTierToJSON(value['fameTier']),
         'mode': value['mode'],
+        'timezone': value['timezone'],
     };
 }
 

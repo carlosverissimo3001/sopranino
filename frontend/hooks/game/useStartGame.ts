@@ -21,6 +21,7 @@ export function useStartGame() {
           trackGroupId: params.trackGroupId,
           fameTier: params.fameTier,
           mode: params.mode,
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         };
         return await api.gameControllerStartGame({ startGameDto });
       } catch (e) {
