@@ -4274,10 +4274,6 @@
           "freezeCost": {
             "type": "number",
             "description": "Number of freezes needed to bridge the gap"
-          },
-          "isTrusted": {
-            "type": "boolean",
-            "description": "Whether the user is trusted (can earn freezes)"
           }
         },
         "required": [
@@ -4288,8 +4284,7 @@
           "canSaveStreak",
           "gapDays",
           "freezesAvailable",
-          "freezeCost",
-          "isTrusted"
+          "freezeCost"
         ]
       },
       "QuizQuestionDto": {

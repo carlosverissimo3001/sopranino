@@ -57,8 +57,7 @@ export class StreakService {
       }
     }
 
-    const canSaveStreak =
-      streakAtRisk && user.isTrusted && user.streakFreezes >= gapDays;
+    const canSaveStreak = streakAtRisk && user.streakFreezes >= gapDays;
 
     return {
       currentStreak: stats.currentStreak,
@@ -69,7 +68,6 @@ export class StreakService {
       gapDays,
       freezesAvailable: user.streakFreezes,
       freezeCost: gapDays,
-      isTrusted: user.isTrusted,
     };
   }
 
@@ -96,7 +94,6 @@ export class StreakService {
   }
 
   async useFreeze(sessionId: string): Promise<StreakStatusDto> {
-    // Note: Controller already validates user is trusted via TrustedUserGuard
     const user = await this.authService.getUserBySessionId(sessionId);
 
     const stats = await this.gameStatsService.getDailyStats(user.id);

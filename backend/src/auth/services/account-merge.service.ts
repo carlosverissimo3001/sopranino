@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '@prisma/prisma.service';
 import { Transactional } from '@transaction/transactional.decorator';
+import { MAX_FREEZES } from '../../consts';
 
 // Note(Charly): A lot of raw prisma calls in a non-repo file
 // not ideal, we should be injecting gameSessionRepo, gauntletRepo...
@@ -49,9 +50,25 @@ export class AccountMergeService {
       data: { hostId: survivorUserId },
     });
 
+    // Cascades off the player too, and the history shows the days it covered.
+    await this.prismaService.streakFreezeUsage.updateMany({
+      where: { userId: sourceUserId },
+      data: { userId: survivorUserId },
+    });
+
+    // Freezes are earned by playing, by anyone, so they come along, but at most
+    // one for each question the survivor has not had. A question earns one
+    // freeze, and without the limit a fresh guest could answer the same ones
+    // again and refill the account by signing in. isTrusted and isAdmin are
+    // granted, and stay behind with the source row.
+    const newQuestions = source.answeredQuestionIds.filter(
+      (id) => !survivor.answeredQuestionIds.includes(id),
+    );
+    const carried = Math.min(source.streakFreezes, newQuestions.length);
     await this.prismaService.user.update({
       where: { id: survivorUserId },
       data: {
+        streakFreezes: Math.min(survivor.streakFreezes + carried, MAX_FREEZES),
         answeredQuestionIds: Array.from(
           new Set([
             ...survivor.answeredQuestionIds,
@@ -61,8 +78,6 @@ export class AccountMergeService {
       },
     });
 
-    // StreakFreezeUsage needs nothing: it cascades, and only a trusted user
-    // can have any, which a credential-free row never is.
     await this.prismaService.user.delete({ where: { id: sourceUserId } });
   }
 

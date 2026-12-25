@@ -4,7 +4,7 @@ import { GameService } from '../../game/services/game.service';
 import { GauntletService } from '../../gauntlet/services/gauntlet.service';
 import { MeStatusService } from './me-status.service';
 
-const streak = { currentStreak: 4, playedToday: true, isTrusted: false };
+const streak = { currentStreak: 4, playedToday: true };
 
 describe('MeStatusService', () => {
   it('answers with all three, each under what it means', async () => {
