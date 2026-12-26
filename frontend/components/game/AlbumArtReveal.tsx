@@ -79,13 +79,15 @@ export function AlbumArtReveal({
                 >
                   {/* A few dozen pixels wide, so it is softened to hide them.
                       Larger than the frame, because a blur fades to transparent
-                      at its own edges. */}
+                      at its own edges. On a layer of its own, because Safari
+                      paints the page in tiles and blurs each one separately,
+                      which left a line where two of them met. */}
                   <Image
                     src={hint}
                     alt="Album art"
                     fill
                     unoptimized
-                    className="scale-105 object-cover [filter:blur(1cqw)]"
+                    className="scale-105 object-cover will-change-transform [filter:blur(1cqw)]"
                   />
                 </motion.div>
               )}

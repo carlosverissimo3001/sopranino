@@ -19,7 +19,7 @@ import { useMe } from '@/hooks/auth/useMe';
 export const PRIVACY_EMAIL = 'hello@mail.sopranino.app';
 
 /** Bump with any change to what is below, so a reader can tell. */
-const UPDATED = '12 December 2026';
+const UPDATED = '26 December 2026';
 
 const linkClass =
   'text-fg underline underline-offset-4 decoration-fg/25 hover:decoration-spotify-green transition-colors';
@@ -142,8 +142,8 @@ const SERVICES: { name: string; href: string; role: string; gets: string }[] = [
   {
     name: 'Spotify',
     href: 'https://www.spotify.com',
-    role: 'Spotify sign-in and library access',
-    gets: 'That you use Sopranino, if you sign in with Spotify',
+    role: 'Spotify sign-in and library access, and some cover art, loaded by your browser',
+    gets: 'IP address, and that you use Sopranino if you sign in with Spotify',
   },
   {
     name: 'Google',
@@ -160,8 +160,8 @@ const SERVICES: { name: string; href: string; role: string; gets: string }[] = [
   {
     name: 'Cloudinary',
     href: 'https://cloudinary.com',
-    role: 'Stores uploaded avatars',
-    gets: 'The uploaded image',
+    role: 'Stores uploaded avatars and some set covers, loaded by your browser',
+    gets: 'The uploaded image, and IP address',
   },
   {
     name: 'Typesafe',

@@ -65,7 +65,13 @@ function SourceTile({
     >
       <div className="relative aspect-square w-full bg-fg/5">
         {imageUrl ? (
-          <Image src={imageUrl} alt="" fill className="object-cover" />
+          <Image
+            src={imageUrl}
+            alt=""
+            fill
+            sizes="(max-width: 639px) 30vw, 200px"
+            className="object-cover"
+          />
         ) : (
           <div className="w-full h-full flex items-center justify-center">
             <ListMusic className="w-6 h-6 text-fg/20" />

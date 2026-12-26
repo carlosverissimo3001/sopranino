@@ -32,6 +32,7 @@ function WaitingCard({ set, line }: { set: PlaylistItemDto; line: string }) {
         <CoverImage
           src={set.imageUrl}
           fill
+          sizes="(max-width: 639px) 45vw, 320px"
           className="object-cover opacity-40"
           fallback={
             <ListMusic className="absolute inset-0 m-auto h-12 w-12 text-fg/10" />
