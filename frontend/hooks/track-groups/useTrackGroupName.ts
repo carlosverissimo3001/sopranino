@@ -15,10 +15,16 @@ export function useTrackGroupById(
   const { data: charts = [] } = useTrackGroups(TrackGroupDtoTypeEnum.Chart);
   // Empty for anyone a special set is not for, so this reveals nothing.
   const { data: special = [] } = useTrackGroups(TrackGroupDtoTypeEnum.Special);
+  const { data: events = [] } = useTrackGroups(TrackGroupDtoTypeEnum.Event);
 
-  return [...artists, ...decades, ...genres, ...charts, ...special].find(
-    (group) => group.id === trackGroupId,
-  );
+  return [
+    ...artists,
+    ...decades,
+    ...genres,
+    ...charts,
+    ...special,
+    ...events,
+  ].find((group) => group.id === trackGroupId);
 }
 
 export function useTrackGroupName(trackGroupId: string | undefined) {

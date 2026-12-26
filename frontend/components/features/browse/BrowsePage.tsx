@@ -13,6 +13,7 @@ import { TrackGroupCard } from '@/components/track-group/TrackGroupCard';
 import { AskForASetCard } from '@/components/features/track-group/AskForASetCard';
 import { CardSkeleton } from '@/components/ui/CardSkeleton';
 import { useMe } from '@/hooks/auth/useMe';
+import { EVENT_KIND_LABEL } from '@/lib/track-group-labels';
 import { useTrackGroups } from '@/hooks/track-groups/useTrackGroups';
 import { useMyPlaylistLibrary } from '@/hooks/playlists/useMyPlaylistLibrary';
 import { PlaylistCard } from '@/components/playlist/PlaylistCard';
@@ -45,6 +46,7 @@ const EVERY = 'EVERY' as const;
 type Chip = typeof YOURS | typeof EVERY | Kind;
 
 const KINDS = [
+  { type: Kind.Event, label: EVENT_KIND_LABEL, keepServerOrder: true },
   { type: Kind.Artist, label: 'Artists', keepServerOrder: false },
   { type: Kind.Decade, label: 'Decades', keepServerOrder: false },
   { type: Kind.Genre, label: 'Genres', keepServerOrder: false },
@@ -99,6 +101,7 @@ export function BrowsePage() {
   const genres = useTrackGroups(Kind.Genre);
   const charts = useTrackGroups(Kind.Chart);
   const specials = useTrackGroups(Kind.Special);
+  const events = useTrackGroups(Kind.Event);
   const byType = useMemo(
     () => ({
       [Kind.Artist]: artists.data ?? [],
@@ -106,8 +109,16 @@ export function BrowsePage() {
       [Kind.Genre]: genres.data ?? [],
       [Kind.Chart]: charts.data ?? [],
       [Kind.Special]: specials.data ?? [],
+      [Kind.Event]: events.data ?? [],
     }),
-    [artists.data, decades.data, genres.data, charts.data, specials.data],
+    [
+      artists.data,
+      decades.data,
+      genres.data,
+      charts.data,
+      specials.data,
+      events.data,
+    ],
   );
 
   const searching = query.trim().length > 0;

@@ -42,6 +42,11 @@ function describe(group: TrackGroupDto): {
         title: `Guess the ${group.name} chart`,
         description: `Guess this week's ${group.name} chart from a tenth of a second. ${tracks}, six tries, a longer snippet after every miss. No account needed.`,
       };
+    case 'EVENT':
+      return {
+        title: `${group.name}: guess the song from 0.1 seconds`,
+        description: `${group.name}, for a few days only. Hear a tenth of a second of one of ${tracks} and name it, with six tries and a longer snippet after every miss. No account needed.`,
+      };
     default:
       return {
         title: `Guess ${group.name} songs`,

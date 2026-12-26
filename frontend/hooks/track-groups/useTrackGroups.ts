@@ -12,6 +12,7 @@ const KEY_BY_TYPE = {
   [TrackGroupControllerListTypeEnum.Genre]: 'genre',
   [TrackGroupControllerListTypeEnum.Chart]: 'chart',
   [TrackGroupControllerListTypeEnum.Special]: 'special',
+  [TrackGroupControllerListTypeEnum.Event]: 'event',
 } as const satisfies Partial<
   Record<TrackGroupControllerListTypeEnum, keyof TrackGroupCatalogDto>
 >;
@@ -29,7 +30,7 @@ export function useTrackGroups(
   return useQuery({
     queryKey: queryKeys.trackGroups.catalog,
     queryFn: () => api.trackGroupControllerCatalog(),
-    select: (catalog): TrackGroupDto[] => catalog[KEY_BY_TYPE[type]],
+    select: (catalog): TrackGroupDto[] => catalog[KEY_BY_TYPE[type]] ?? [],
     // Rows that change when the pool is reseeded, which is not often.
     staleTime: 30 * 60 * 1000,
   });
@@ -43,6 +44,11 @@ export function isNotFound(error: unknown): boolean {
   return error instanceof ResponseError && error.response.status === 404;
 }
 
+/** A limited-time set whose dates have passed. */
+export function hasEnded(error: unknown): boolean {
+  return error instanceof ResponseError && error.response.status === 410;
+}
+
 export function useTrackGroupBySlug(
   slug: string,
   { enabled = true }: { enabled?: boolean } = {},
@@ -51,8 +57,9 @@ export function useTrackGroupBySlug(
     queryKey: queryKeys.trackGroups.bySlug(slug),
     queryFn: () => api.trackGroupControllerBySlug({ slug }),
     enabled: enabled && !!slug,
-    // A missing set stays missing; anything else may be a passing hiccup.
-    retry: (failures, error) => !isNotFound(error) && failures < 2,
+    // A missing or ended set stays so; anything else may be a passing hiccup.
+    retry: (failures, error) =>
+      !isNotFound(error) && !hasEnded(error) && failures < 2,
     staleTime: 30 * 60 * 1000,
   });
 }

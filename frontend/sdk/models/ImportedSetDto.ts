@@ -56,6 +56,12 @@ export interface ImportedSetDto {
      */
     imageUrl?: string;
     /**
+     * When a limited-time set goes away. Absent for the rest
+     * @type {Date}
+     * @memberof ImportedSetDto
+     */
+    endsAt?: Date;
+    /**
      * 
      * @type {string}
      * @memberof ImportedSetDto
@@ -116,7 +122,8 @@ export const ImportedSetDtoTypeEnum = {
     Chart: 'CHART',
     Special: 'SPECIAL',
     Artist: 'ARTIST',
-    Imported: 'IMPORTED'
+    Imported: 'IMPORTED',
+    Event: 'EVENT'
 } as const;
 export type ImportedSetDtoTypeEnum = typeof ImportedSetDtoTypeEnum[keyof typeof ImportedSetDtoTypeEnum];
 
@@ -189,6 +196,7 @@ export function ImportedSetDtoFromJSONTyped(json: any, ignoreDiscriminator: bool
         'slug': json['slug'],
         'trackCount': json['trackCount'],
         'imageUrl': json['imageUrl'] == null ? undefined : json['imageUrl'],
+        'endsAt': json['endsAt'] == null ? undefined : (new Date(json['endsAt'])),
         'source': json['source'],
         'externalUrl': json['externalUrl'],
         'pending': json['pending'],
@@ -217,6 +225,7 @@ export function ImportedSetDtoToJSONTyped(value?: ImportedSetDto | null, ignoreD
         'slug': value['slug'],
         'trackCount': value['trackCount'],
         'imageUrl': value['imageUrl'],
+        'endsAt': value['endsAt'] == null ? value['endsAt'] : value['endsAt'].toISOString(),
         'source': value['source'],
         'externalUrl': value['externalUrl'],
         'pending': value['pending'],

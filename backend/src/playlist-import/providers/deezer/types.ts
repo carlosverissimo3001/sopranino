@@ -5,6 +5,8 @@ export interface DeezerPlaylistTrack {
   rank?: number;
   readable?: boolean;
   preview?: string;
+  /** Only on a song read by itself, never on one in a playlist's list. */
+  release_date?: string;
   artist?: { name?: string };
   album?: {
     id?: number;

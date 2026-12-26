@@ -6,6 +6,7 @@ import { useParams } from 'next/navigation';
 import { GamePage } from '@/components/game/GamePage';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import {
+  hasEnded,
   isNotFound,
   useTrackGroupBySlug,
 } from '@/hooks/track-groups/useTrackGroups';
@@ -68,6 +69,27 @@ export function GroupGameClient({ heading }: { heading?: string }) {
     return (
       <main className="min-h-screen flex items-center justify-center">
         <LoadingSpinner size="md" />
+      </main>
+    );
+  }
+
+  if (hasEnded(error)) {
+    return (
+      <main className="min-h-screen flex flex-col items-center justify-center gap-5 px-6 text-center">
+        <div className="flex flex-col gap-2">
+          <h1 className="text-2xl font-black tracking-tight text-fg">
+            This set has ended
+          </h1>
+          <p className="max-w-sm text-sm text-fg/50">
+            It was only here for a few days. There is plenty more to play.
+          </p>
+        </div>
+        <Link
+          href="/"
+          className="rounded-full bg-spotify-green px-6 py-3 text-sm font-bold text-black transition hover:brightness-110"
+        >
+          Play something else
+        </Link>
       </main>
     );
   }

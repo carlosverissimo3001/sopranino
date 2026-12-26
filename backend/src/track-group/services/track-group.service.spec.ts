@@ -1,5 +1,5 @@
 import { Test } from '@nestjs/testing';
-import { NotFoundException } from '@nestjs/common';
+import { GoneException, NotFoundException } from '@nestjs/common';
 import { TrackGroupType } from '@prisma/client';
 import { TrackGroupRepository } from '../repositories/track-group.repository';
 import { TrackGroupService } from './track-group.service';
@@ -440,6 +440,55 @@ describe('TrackGroupService', () => {
       await service.replaceMembers('group-1', []);
 
       expect(mockPool.forget).toHaveBeenCalledWith('group-1');
+    });
+  });
+
+  describe('a set with dates', () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const event = (startsIn: number, endsIn: number) => ({
+      ...EIGHTIES,
+      type: TrackGroupType.EVENT,
+      name: 'Party',
+      slug: 'party',
+      startsAt: new Date(Date.now() + startsIn),
+      endsAt: new Date(Date.now() + endsIn),
+    });
+    const ON = event(-DAY, DAY);
+    const OVER = event(-2 * DAY, -DAY);
+    const UPCOMING = event(DAY, 2 * DAY);
+
+    it('lists only what is on now, with the day it ends', async () => {
+      mockRepository.listWithCounts.mockResolvedValue([ON, OVER, UPCOMING]);
+      const service = await build();
+
+      const listed = await service.list(TrackGroupType.EVENT);
+
+      expect(listed).toHaveLength(1);
+      expect(listed[0].endsAt).toEqual(ON.endsAt);
+    });
+
+    it('starts a round for a visitor while it is on and for nobody after', async () => {
+      const service = await build();
+
+      mockRepository.findById.mockResolvedValue(ON);
+      await expect(service.requireVisible('id', null)).resolves.toBe(ON);
+      mockRepository.findById.mockResolvedValue(OVER);
+      await expect(service.requireVisible('id', null)).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
+    it('says so when its link is opened too late, but not that one is coming', async () => {
+      const service = await build();
+
+      mockRepository.findBySlugWithCount.mockResolvedValue(OVER);
+      await expect(service.bySlug('party', null)).rejects.toThrow(
+        GoneException,
+      );
+      mockRepository.findBySlugWithCount.mockResolvedValue(UPCOMING);
+      await expect(service.bySlug('party', null)).rejects.toThrow(
+        NotFoundException,
+      );
     });
   });
 });

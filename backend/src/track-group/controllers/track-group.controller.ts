@@ -51,6 +51,7 @@ export class TrackGroupController {
   @ApiOperation({ summary: 'One group, by the name in its URL' })
   @ApiResponse({ status: 200, type: TrackGroupDto })
   @ApiResponse({ status: 404, description: 'No such group, or not for you' })
+  @ApiResponse({ status: 410, description: 'A limited-time set that is over' })
   async bySlug(
     @Param('slug') slug: string,
     @Req() req: Request,

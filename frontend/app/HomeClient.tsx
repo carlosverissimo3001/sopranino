@@ -18,6 +18,7 @@ import { useSpotifyReturnMark } from '@/hooks/auth/useSpotifyReturnMark';
 import { UnverifiedEmailBanner } from '@/components/auth/UnverifiedEmailBanner';
 import { RecapBanner } from '@/components/recap/RecapBanner';
 import { YourPlaylists } from '@/components/features/playlists/YourPlaylists';
+import { EventRail } from '@/components/features/track-group/EventRail';
 import { CuratedRails } from '@/components/features/track-group/CuratedRails';
 
 export function HomeClient({
@@ -141,6 +142,7 @@ export function HomeClient({
               <RecapBanner />
               <GameModesGallery />
 
+              <EventRail />
               <YourPlaylists />
 
               {/* Rendered for everyone: the server answers with nothing for

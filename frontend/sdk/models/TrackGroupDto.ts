@@ -55,6 +55,12 @@ export interface TrackGroupDto {
      * @memberof TrackGroupDto
      */
     imageUrl?: string;
+    /**
+     * When a limited-time set goes away. Absent for the rest
+     * @type {Date}
+     * @memberof TrackGroupDto
+     */
+    endsAt?: Date;
 }
 
 
@@ -68,7 +74,8 @@ export const TrackGroupDtoTypeEnum = {
     Chart: 'CHART',
     Special: 'SPECIAL',
     Artist: 'ARTIST',
-    Imported: 'IMPORTED'
+    Imported: 'IMPORTED',
+    Event: 'EVENT'
 } as const;
 export type TrackGroupDtoTypeEnum = typeof TrackGroupDtoTypeEnum[keyof typeof TrackGroupDtoTypeEnum];
 
@@ -101,6 +108,7 @@ export function TrackGroupDtoFromJSONTyped(json: any, ignoreDiscriminator: boole
         'slug': json['slug'],
         'trackCount': json['trackCount'],
         'imageUrl': json['imageUrl'] == null ? undefined : json['imageUrl'],
+        'endsAt': json['endsAt'] == null ? undefined : (new Date(json['endsAt'])),
     };
 }
 
@@ -121,6 +129,7 @@ export function TrackGroupDtoToJSONTyped(value?: TrackGroupDto | null, ignoreDis
         'slug': value['slug'],
         'trackCount': value['trackCount'],
         'imageUrl': value['imageUrl'],
+        'endsAt': value['endsAt'] == null ? value['endsAt'] : value['endsAt'].toISOString(),
     };
 }
 

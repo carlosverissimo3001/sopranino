@@ -36,6 +36,7 @@ import { MeStatusModule } from './me-status/me-status.module';
 import { RecapModule } from './recap/recap.module';
 import { DemoModule } from './demo/demo.module';
 import { ChartModule } from './chart/chart.module';
+import { EventModule } from './event/event.module';
 import { TrackGroupModule } from './track-group/track-group.module';
 import { PlaylistImportModule } from './playlist-import/playlist-import.module';
 import { BullModule } from '@nestjs/bullmq';
@@ -73,6 +74,7 @@ import {
     RecapModule,
     DemoModule,
     ChartModule,
+    EventModule,
     TrackGroupModule,
     PlaylistImportModule,
     FeedbackModule,

@@ -40,11 +40,12 @@ export class PoolService {
   ): Promise<TrackEntity> {
     const candidates = await this.getCandidates(trackGroupId);
     const exclude = new Set(excludeIds);
-    // A special set has no difficulty to pick, whatever the device has stored.
+    // These have no difficulty to pick, whatever the device has stored.
+    const groupType = trackGroupId && this.groupTypes.get(trackGroupId);
     const tiered =
       tier &&
-      (!trackGroupId ||
-        this.groupTypes.get(trackGroupId) !== TrackGroupType.SPECIAL);
+      groupType !== TrackGroupType.SPECIAL &&
+      groupType !== TrackGroupType.EVENT;
     const id = tiered
       ? await this.pickInTier({ candidates, tier, exclude, trackGroupId })
       : weightedPick(candidates, exclude);

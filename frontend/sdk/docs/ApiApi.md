@@ -5236,6 +5236,7 @@ No authorization required
 |-------------|-------------|------------------|
 | **200** |  |  -  |
 | **404** | No such group, or not for you |  -  |
+| **410** | A limited-time set that is over |  -  |
 
 [[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
 
@@ -5317,7 +5318,7 @@ async function example() {
   const api = new ApiApi();
 
   const body = {
-    // 'DECADE' | 'GENRE' | 'FAME' | 'CHART' | 'SPECIAL' | 'ARTIST' | Which axis to list (optional)
+    // 'DECADE' | 'GENRE' | 'FAME' | 'CHART' | 'SPECIAL' | 'ARTIST' | 'EVENT' | Which axis to list (optional)
     type: type_example,
   } satisfies TrackGroupControllerListRequest;
 
@@ -5338,7 +5339,7 @@ example().catch(console.error);
 
 | Name | Type | Description  | Notes |
 |------------- | ------------- | ------------- | -------------|
-| **type** | `DECADE`, `GENRE`, `FAME`, `CHART`, `SPECIAL`, `ARTIST` | Which axis to list | [Optional] [Defaults to `undefined`] [Enum: DECADE, GENRE, FAME, CHART, SPECIAL, ARTIST] |
+| **type** | `DECADE`, `GENRE`, `FAME`, `CHART`, `SPECIAL`, `ARTIST`, `EVENT` | Which axis to list | [Optional] [Defaults to `undefined`] [Enum: DECADE, GENRE, FAME, CHART, SPECIAL, ARTIST, EVENT] |
 
 ### Return type
 

@@ -59,6 +59,10 @@ export class DeezerClient {
     return { ok: true, body: tracks.slice(0, max) };
   }
 
+  async track(id: number): Promise<DeezerResult<DeezerPlaylistTrack>> {
+    return this.get<DeezerPlaylistTrack>(`/track/${id}`);
+  }
+
   async releaseYear(trackId: number): Promise<number> {
     const track = await this.get<{ release_date?: string }>(
       `/track/${trackId}`,
