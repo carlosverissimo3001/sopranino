@@ -8,6 +8,7 @@ import { VALIDATION_CONFIG } from './utils/validators/validators';
 import { RedisIoAdapter } from './redis/redis-io.adapter';
 import { NestLogger } from './logger/nest-logger';
 import { requestIdMiddleware } from './logger/request-context';
+import { clientAddressMiddleware } from './throttle/client-address';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 declare const module: any;
@@ -27,6 +28,7 @@ async function bootstrap() {
 
   // First, so that whatever a later step logs already carries the id.
   app.use(requestIdMiddleware);
+  app.use(clientAddressMiddleware);
   app.use(cookieParser());
 
   const portfolioOrigins = (process.env.PORTFOLIO_URL?.split(',') ?? [])
