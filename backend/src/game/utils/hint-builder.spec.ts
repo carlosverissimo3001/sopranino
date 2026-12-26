@@ -69,6 +69,42 @@ describe('buildHintsForRound', () => {
         albumValue(track({ albumName: 'WHERE HAVE YOU BEEN!' })),
       ).toBeUndefined();
     });
+
+    it('ignores accents and the shape of an apostrophe', () => {
+      expect(
+        albumValue(track({ name: 'Naive', albumName: 'Naïve' })),
+      ).toBeUndefined();
+      expect(
+        albumValue(track({ name: "Don't Stop", albumName: 'Don’t Stop Live' })),
+      ).toBeUndefined();
+    });
+  });
+
+  describe('the album hint skips an album the song was only collected on', () => {
+    it.each([
+      'Bohemian Rhapsody (The Original Soundtrack)',
+      'Fifty Shades Of Grey (Original Motion Picture Soundtrack)',
+      'Black Panther: Wakanda Forever - Music From and Inspired By',
+      'Greatest Hits II',
+      'The Very Best Of UB40',
+      'The Essential Michael Jackson',
+      'The Platinum Collection',
+      "Now That's What I Call Music! 80",
+      '20 Grandes Éxitos (Live)',
+    ])('%s', (albumName) => {
+      expect(
+        albumValue(track({ name: 'Killer Queen', albumName })),
+      ).toBeUndefined();
+    });
+
+    it.each([
+      'THE TORTURED POETS DEPARTMENT: THE ANTHOLOGY',
+      'The Score (Expanded Edition)',
+      'Fearless (Platinum Edition)',
+      'Ghost Stories',
+    ])('but not the studio album %s', (albumName) => {
+      expect(albumValue(track({ albumName }))).toBe(albumName);
+    });
   });
 
   it('skips the album entirely when the track has none', () => {
@@ -76,9 +112,10 @@ describe('buildHintsForRound', () => {
   });
 
   describe('the genre hint never names the answer', () => {
-    const genreValue = (tags: string[]) =>
+    const genreValue = (tags: string[], overrides?: Partial<TrackEntity>) =>
       buildHintsForRound(
         track({
+          ...overrides,
           albumName: 'Talk That Talk',
           metadata: { lastfm: { tags } },
         } as Partial<TrackEntity>),
@@ -110,6 +147,32 @@ describe('buildHintsForRound', () => {
 
     it('ignores case and punctuation', () => {
       expect(genreValue(['pop', 'rihanna!'])).toBe('pop');
+    });
+
+    it('drops an artist the title features', () => {
+      const name = 'FE!N (feat. Playboi Carti)';
+      expect(
+        genreValue(['rage', 'hype', 'Playboi Carti', 'rap'], { name }),
+      ).toBe('rage, rap');
+    });
+
+    it('drops an artist named like a genre from their own songs', () => {
+      expect(
+        genreValue(['jungle', 'funk'], {
+          artistName: 'Jungle',
+          allArtists: [],
+        }),
+      ).toBe('funk');
+    });
+
+    it('leaves out a decade, which has a hint of its own', () => {
+      expect(genreValue(['britpop', 'rock', '90s'])).toBe('britpop, rock');
+    });
+
+    it('stops at three, and spends none of them on a second spelling', () => {
+      expect(
+        genreValue(['rnb', 'R&B', 'Hip-Hop', 'hip hop', 'soul', 'funk']),
+      ).toBe('rnb, Hip-Hop, soul');
     });
 
     it('offers nothing rather than an empty hint', () => {

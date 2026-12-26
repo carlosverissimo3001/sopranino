@@ -78,7 +78,8 @@ export function evaluateGuess(
   return result;
 }
 
-const titleKey = (name: string) =>
+/** One key for every spelling and version of a title. */
+export const titleKey = (name: string) =>
   foldForMatch(normalizeTrackNameForMatch(name));
 
 function shareAnArtist(guess: string[], actual: string[]): boolean {

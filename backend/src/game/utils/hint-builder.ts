@@ -2,10 +2,14 @@ import { TrackGroupType } from '@prisma/client';
 import { TrackMetadataVo } from '../../track/vo/track-metadata.vo';
 import { TrackEntity } from '../../track/entities/track.entity';
 import { getDecade } from 'date-fns';
-import { normalizeTrackNameForMatch } from '../../utils/text';
+import { foldForMatch, normalizeTrackNameForMatch } from '../../utils/text';
 import { HintDto } from '../dto/hint/hint.dto';
 import { HintType } from '../types';
 import { isDescriptiveTag } from '../../track/utils/lastfm-tags';
+import { titleKey } from './guess-evaluator';
+
+/** Past the first few, tags repeat each other more than they add. */
+const MAX_GENRES = 3;
 
 /** The set a round is drawn from, when it is one. */
 export interface HintSet {
@@ -49,24 +53,32 @@ const genreHint: HintProducer = (track, metadata, set) => {
     return null;
   }
 
-  // Last.fm tags are free text, so plenty of them are the artist or the song
-  // rather than a genre. Normalized, since "Rihanna" and "rihanna!" are the
-  // same giveaway.
+  // Only for a song or an artist named like a genre, as "Disco" is: any other
+  // name, featured artists included, is not a descriptive tag to begin with.
   const forbidden = new Set(
-    [track.name, ...track.allArtists].map((v) =>
-      normalizeTrackNameForMatch(v).toLowerCase(),
-    ),
+    [track.name, track.artistName, ...track.allArtists].map(titleKey),
   );
   const setTerms =
     set?.type === TrackGroupType.GENRE ? genreSetTerms(set.name) : null;
   // Filtered here as well as on the way in, because tags are cached on the
   // track and the ones already stored were never checked.
-  const tags = rawTags.filter(
-    (t) =>
-      isDescriptiveTag(t) &&
-      !forbidden.has(normalizeTrackNameForMatch(t).toLowerCase()) &&
-      !setTerms?.has(squash(t)),
-  );
+  const seen = new Set<string>();
+  const tags = rawTags
+    .filter((t) => {
+      // "R&B" and "rnb" are one genre, and should not take two places.
+      const spelling = squash(t).replace(/^rb$/, 'rnb');
+      if (
+        seen.has(spelling) ||
+        !isDescriptiveTag(t) ||
+        forbidden.has(titleKey(t)) ||
+        setTerms?.has(spelling)
+      ) {
+        return false;
+      }
+      seen.add(spelling);
+      return true;
+    })
+    .slice(0, MAX_GENRES);
 
   // Every tag was a giveaway, so there is no hint to give.
   if (tags.length === 0) {
@@ -110,14 +122,28 @@ const popularityHint: HintProducer = (_track, metadata) => {
   };
 };
 
+/**
+ * Albums a song was put on rather than made for. "Killer Queen" on the
+ * Bohemian Rhapsody soundtrack points at the wrong song and the wrong decade,
+ * and "The Best Of ABBA" points at nothing but the artist.
+ */
+const COLLECTED_ALBUM =
+  /\b(?:soundtrack|ost|motion picture|original (?:cast|score)|(?:music|songs) (?:from|inspired)|hit[sz]|best of|collections?|essentials?|the singles|number ones|now thats what i call|grandes exitos|lo mejor de)\b/;
+
 const albumHint: HintProducer = (track) => {
   if (!track.albumName) {
     return null;
   }
 
-  const album = normalizeTrackNameForMatch(track.albumName).toLowerCase();
-  const song = normalizeTrackNameForMatch(track.name).toLowerCase();
-  if (!album || !song || album.includes(song)) {
+  const album = titleKey(track.albumName);
+  const song = titleKey(track.name);
+  if (
+    !album ||
+    !song ||
+    album.includes(song) ||
+    // The whole name, as "(Original Soundtrack)" is a suffix the key drops.
+    COLLECTED_ALBUM.test(foldForMatch(track.albumName))
+  ) {
     return null;
   }
 
