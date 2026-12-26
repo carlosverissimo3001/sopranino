@@ -10,6 +10,7 @@ import {
   isPlayable,
   useMyPlaylistLibrary,
 } from '@/hooks/playlists/useMyPlaylistLibrary';
+import { EVENT_KIND_LABEL } from '@/lib/track-group-labels';
 import { useTrackGroups } from '@/hooks/track-groups/useTrackGroups';
 import { AskForASet } from '@/components/features/track-group/AskForASet';
 import { DIFFICULTIES } from '@/lib/difficulty';
@@ -122,10 +123,12 @@ export function SpeedRunSetup({
   const { data: decades } = useTrackGroups(TrackGroupDtoTypeEnum.Decade);
   const { data: genres } = useTrackGroups(TrackGroupDtoTypeEnum.Genre);
   const { data: charts } = useTrackGroups(TrackGroupDtoTypeEnum.Chart);
+  const { data: events } = useTrackGroups(TrackGroupDtoTypeEnum.Event);
   const imported = playable.filter(
     (item) => item.kind === PlaylistItemKind.Imported,
   );
   const kinds = [
+    { label: EVENT_KIND_LABEL, groups: events },
     { label: 'Artists', groups: artists },
     { label: 'Decades', groups: decades },
     { label: 'Genres', groups: genres },

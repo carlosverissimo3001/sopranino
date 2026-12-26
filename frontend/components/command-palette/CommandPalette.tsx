@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
 import {
   Calendar,
+  CalendarClock,
   CalendarRange,
   Clock,
   Disc3,
@@ -41,6 +42,7 @@ import {
   isPlayable,
   useMyPlaylistLibrary,
 } from '@/hooks/playlists/useMyPlaylistLibrary';
+import { EVENT_KIND_LABEL } from '@/lib/track-group-labels';
 import { useTrackGroups } from '@/hooks/track-groups/useTrackGroups';
 import { canImport } from '@/lib/can-import';
 import {
@@ -56,6 +58,7 @@ import { spotifySetPath } from '@/lib/set-routes';
 import { PlaylistItemKind, TrackGroupDtoTypeEnum } from '@/sdk';
 
 const SET_KINDS = [
+  { heading: EVENT_KIND_LABEL, keyword: 'event', Icon: CalendarClock },
   { heading: 'Artists', keyword: 'artist', Icon: Mic2 },
   { heading: 'Decades', keyword: 'decade', Icon: CalendarRange },
   { heading: 'Genres', keyword: 'genre', Icon: Disc3 },
@@ -108,13 +111,14 @@ function PaletteBody({ onDone }: { onDone: () => void }) {
   const [recent, setRecent] = useState(readRecent);
   const [selected, setSelected] = useState('');
 
+  const events = useTrackGroups(TrackGroupDtoTypeEnum.Event);
   const artists = useTrackGroups(TrackGroupDtoTypeEnum.Artist);
   const decades = useTrackGroups(TrackGroupDtoTypeEnum.Decade);
   const genres = useTrackGroups(TrackGroupDtoTypeEnum.Genre);
   const charts = useTrackGroups(TrackGroupDtoTypeEnum.Chart);
   const library = useMyPlaylistLibrary();
 
-  const setsByKind = [artists, decades, genres, charts];
+  const setsByKind = [events, artists, decades, genres, charts];
   const setGroups = SET_KINDS.map((kind, i) => ({
     ...kind,
     sets: (setsByKind[i].data ?? []).map((set) => ({

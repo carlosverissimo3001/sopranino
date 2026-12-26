@@ -5,7 +5,8 @@ import { memo } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { CARD_SHADOW } from '@/lib/styles';
-import { Play, ListMusic, Loader2 } from 'lucide-react';
+import { CalendarClock, Play, ListMusic, Loader2 } from 'lucide-react';
+import { untilLabel } from '@/lib/track-group-labels';
 import type { TrackGroupDto } from '@/sdk';
 import { SourceMark } from '@/components/features/imports/SourceMark';
 import type { PlaylistSource } from '@/lib/playlist-links';
@@ -61,6 +62,8 @@ function TrackGroupCardComponent({
               <div className="flex items-center gap-1.5">
                 {source ? (
                   <SourceMark source={source} />
+                ) : group.endsAt ? (
+                  <CalendarClock className="w-3.5 h-3.5 opacity-60" />
                 ) : (
                   <ListMusic className="w-3.5 h-3.5 opacity-60" />
                 )}
@@ -70,7 +73,11 @@ function TrackGroupCardComponent({
                     {busyLabel}
                   </span>
                 ) : (
-                  <span>{group.trackCount} tracks</span>
+                  <span>
+                    {group.endsAt
+                      ? untilLabel(group.endsAt)
+                      : `${group.trackCount} tracks`}
+                  </span>
                 )}
               </div>
             </div>

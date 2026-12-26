@@ -1,7 +1,10 @@
 import { ARTIST_SET_MIN_TRACKS } from '../../consts';
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { GoneException, Injectable, NotFoundException } from '@nestjs/common';
 import { TrackGroup, TrackGroupType } from '@prisma/client';
-import { TrackGroupRepository } from '../repositories/track-group.repository';
+import {
+  TrackGroupRepository,
+  type TrackGroupSummary,
+} from '../repositories/track-group.repository';
 import { TrackGroupDto } from '../dto/track-group.dto';
 import { TrackGroupCatalogDto } from '../dto/track-group-catalog.dto';
 import { SetMemberDto } from '../dto/set-member.dto';
@@ -34,10 +37,21 @@ export class TrackGroupService {
     return !!user?.spotifyUserId && user.isTrusted;
   }
 
+  /** Whether now falls inside the set's dates. Most sets have none. */
+  static isOpen(
+    { startsAt, endsAt }: Pick<TrackGroup, 'startsAt' | 'endsAt'>,
+    now = new Date(),
+  ): boolean {
+    return (!startsAt || startsAt <= now) && (!endsAt || endsAt > now);
+  }
+
   async canSee(
-    group: Pick<TrackGroup, 'id' | 'type'>,
+    group: Pick<TrackGroup, 'id' | 'type' | 'startsAt' | 'endsAt'>,
     user: UserEntity | null,
   ): Promise<boolean> {
+    if (!TrackGroupService.isOpen(group)) {
+      return false;
+    }
     if (group.type === TrackGroupType.IMPORTED) {
       return !!user && this.repository.isMember(user.id, group.id);
     }
@@ -102,18 +116,21 @@ export class TrackGroupService {
         ? this.list(type, user?.country)
         : Promise.resolve([]);
 
-    const [artist, decade, genre, chart, special] = await Promise.all([
+    const [artist, decade, genre, chart, special, event] = await Promise.all([
       listFor(TrackGroupType.ARTIST),
       listFor(TrackGroupType.DECADE),
       listFor(TrackGroupType.GENRE),
       listFor(TrackGroupType.CHART),
       listFor(TrackGroupType.SPECIAL),
+      listFor(TrackGroupType.EVENT),
     ]);
-    return { artist, decade, genre, chart, special };
+    return { artist, decade, genre, chart, special, event };
   }
 
   async list(type: TrackGroupType, country?: string): Promise<TrackGroupDto[]> {
-    const listed = await this.repository.listWithCounts(type);
+    const listed = (await this.repository.listWithCounts(type)).filter(
+      (group) => TrackGroupService.isOpen(group),
+    );
     const groups = this.homeChartFirst(
       type === TrackGroupType.ARTIST
         ? listed.filter((group) => group.trackCount >= ARTIST_SET_MIN_TRACKS)
@@ -122,16 +139,7 @@ export class TrackGroupService {
       country,
     );
 
-    return groups.map(
-      ({ id, type: groupType, name, slug, imageUrl, trackCount }) => ({
-        id,
-        type: groupType,
-        name,
-        slug,
-        trackCount,
-        imageUrl: imageUrl ?? undefined,
-      }),
-    );
+    return groups.map((group) => this.toDto(group));
   }
 
   /**
@@ -166,10 +174,23 @@ export class TrackGroupService {
   async bySlug(slug: string, user: UserEntity | null): Promise<TrackGroupDto> {
     const group = await this.repository.findBySlugWithCount(slug);
 
+    // An event was public while it was on, so its link can say what happened.
+    if (
+      group?.type === TrackGroupType.EVENT &&
+      group.endsAt &&
+      group.endsAt <= new Date()
+    ) {
+      throw new GoneException(`${group.name} has ended`);
+    }
+
     if (!group || !(await this.canSee(group, user))) {
       throw new NotFoundException(`No track group ${slug}`);
     }
 
+    return this.toDto(group);
+  }
+
+  private toDto(group: TrackGroupSummary): TrackGroupDto {
     return {
       id: group.id,
       type: group.type,
@@ -177,6 +198,7 @@ export class TrackGroupService {
       slug: group.slug,
       trackCount: group.trackCount,
       imageUrl: group.imageUrl ?? undefined,
+      endsAt: group.endsAt ?? undefined,
     };
   }
 

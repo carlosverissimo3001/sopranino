@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { AskForASet } from './AskForASet';
+import { EVENT_KIND_LABEL } from '@/lib/track-group-labels';
 import { useTrackGroups } from '@/hooks/track-groups/useTrackGroups';
 import {
   isPlayable,
@@ -37,6 +38,7 @@ export function SetChips({
   const { data: genres = [] } = useTrackGroups(TrackGroupDtoTypeEnum.Genre);
   const { data: charts = [] } = useTrackGroups(TrackGroupDtoTypeEnum.Chart);
   const { data: special = [] } = useTrackGroups(TrackGroupDtoTypeEnum.Special);
+  const { data: events = [] } = useTrackGroups(TrackGroupDtoTypeEnum.Event);
   const { data: library } = useMyPlaylistLibrary();
   // Spotify playlists only where one can be played; elsewhere, imports alone.
   const playlists = (library?.items ?? []).filter(
@@ -86,6 +88,8 @@ export function SetChips({
       ].filter((group) => group.sets.length > 0)
     : [];
   const kinds = [
+    // First, since it is the only kind that will not be here next week.
+    { label: EVENT_KIND_LABEL, sets: events },
     { label: onPickPlaylist ? 'Playlists' : 'Imported', sets: playlists },
     { label: 'Artists', sets: artists },
     { label: 'Decades', sets: decades },

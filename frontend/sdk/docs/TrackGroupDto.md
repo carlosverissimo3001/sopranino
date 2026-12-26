@@ -12,6 +12,7 @@ Name | Type
 `slug` | string
 `trackCount` | number
 `imageUrl` | string
+`endsAt` | Date
 
 ## Example
 
@@ -26,6 +27,7 @@ const example = {
   "slug": 1980s,
   "trackCount": 490,
   "imageUrl": null,
+  "endsAt": null,
 } satisfies TrackGroupDto
 
 console.log(example)

@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { TrackGroupDto } from './track-group.dto';
 
 /** Every kind a picker shows, in one answer instead of one per kind. */
@@ -20,4 +20,11 @@ export class TrackGroupCatalogDto {
     description: 'Empty for everyone the special sets were not made for',
   })
   special: TrackGroupDto[];
+
+  // Optional so that a page newer than the API it asks can still read the rest.
+  @ApiPropertyOptional({
+    type: [TrackGroupDto],
+    description: 'The limited-time sets that are on now',
+  })
+  event?: TrackGroupDto[];
 }

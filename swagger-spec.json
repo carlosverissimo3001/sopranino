@@ -1263,7 +1263,8 @@
                 "FAME",
                 "CHART",
                 "SPECIAL",
-                "ARTIST"
+                "ARTIST",
+                "EVENT"
               ],
               "type": "string"
             }
@@ -1338,6 +1339,9 @@
           },
           "404": {
             "description": "No such group, or not for you"
+          },
+          "410": {
+            "description": "A limited-time set that is over"
           }
         },
         "summary": "One group, by the name in its URL",
@@ -4474,7 +4478,8 @@
               "CHART",
               "SPECIAL",
               "ARTIST",
-              "IMPORTED"
+              "IMPORTED",
+              "EVENT"
             ],
             "description": "Which axis this groups by"
           },
@@ -4495,6 +4500,11 @@
           "imageUrl": {
             "type": "string",
             "description": "Album art of the best known song in the group, absent if none of them has any"
+          },
+          "endsAt": {
+            "format": "date-time",
+            "type": "string",
+            "description": "When a limited-time set goes away. Absent for the rest"
           }
         },
         "required": [
@@ -4534,6 +4544,13 @@
           },
           "special": {
             "description": "Empty for everyone the special sets were not made for",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackGroupDto"
+            }
+          },
+          "event": {
+            "description": "The limited-time sets that are on now",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/TrackGroupDto"
@@ -6339,7 +6356,8 @@
               "CHART",
               "SPECIAL",
               "ARTIST",
-              "IMPORTED"
+              "IMPORTED",
+              "EVENT"
             ],
             "description": "Which axis this groups by"
           },
@@ -6360,6 +6378,11 @@
           "imageUrl": {
             "type": "string",
             "description": "Album art of the best known song in the group, absent if none of them has any"
+          },
+          "endsAt": {
+            "format": "date-time",
+            "type": "string",
+            "description": "When a limited-time set goes away. Absent for the rest"
           },
           "source": {
             "type": "string",

@@ -48,7 +48,8 @@ export class DeezerMembersService {
         continue;
       }
 
-      // A year costs a request, so only a song the pool has never seen asks.
+      // A year can cost a request, so only a song the pool has never seen asks.
+      const knownYear = Number(track.release_date?.slice(0, 4));
       members.push({
         trackId,
         create: {
@@ -59,7 +60,7 @@ export class DeezerMembersService {
           albumUrl: `https://www.deezer.com/album/${track.album?.id}`,
           albumImageUrl: track.album?.cover_xl ?? track.album?.cover_big,
           fame: track.rank ?? 0,
-          year: await this.deezer.releaseYear(track.id!),
+          year: knownYear || (await this.deezer.releaseYear(track.id!)),
         },
       });
     }

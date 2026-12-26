@@ -57,6 +57,12 @@ export interface TrackGroupCatalogDto {
      * @memberof TrackGroupCatalogDto
      */
     special: Array<TrackGroupDto>;
+    /**
+     * The limited-time sets that are on now
+     * @type {Array<TrackGroupDto>}
+     * @memberof TrackGroupCatalogDto
+     */
+    event?: Array<TrackGroupDto>;
 }
 
 /**
@@ -86,6 +92,7 @@ export function TrackGroupCatalogDtoFromJSONTyped(json: any, ignoreDiscriminator
         'genre': ((json['genre'] as Array<any>).map(TrackGroupDtoFromJSON)),
         'chart': ((json['chart'] as Array<any>).map(TrackGroupDtoFromJSON)),
         'special': ((json['special'] as Array<any>).map(TrackGroupDtoFromJSON)),
+        'event': json['event'] == null ? undefined : ((json['event'] as Array<any>).map(TrackGroupDtoFromJSON)),
     };
 }
 
@@ -105,6 +112,7 @@ export function TrackGroupCatalogDtoToJSONTyped(value?: TrackGroupCatalogDto | n
         'genre': ((value['genre'] as Array<any>).map(TrackGroupDtoToJSON)),
         'chart': ((value['chart'] as Array<any>).map(TrackGroupDtoToJSON)),
         'special': ((value['special'] as Array<any>).map(TrackGroupDtoToJSON)),
+        'event': value['event'] == null ? undefined : ((value['event'] as Array<any>).map(TrackGroupDtoToJSON)),
     };
 }
 

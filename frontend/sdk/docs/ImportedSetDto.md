@@ -12,6 +12,7 @@ Name | Type
 `slug` | string
 `trackCount` | number
 `imageUrl` | string
+`endsAt` | Date
 `source` | string
 `externalUrl` | string
 `pending` | boolean
@@ -34,6 +35,7 @@ const example = {
   "slug": 1980s,
   "trackCount": 490,
   "imageUrl": null,
+  "endsAt": null,
   "source": null,
   "externalUrl": null,
   "pending": null,

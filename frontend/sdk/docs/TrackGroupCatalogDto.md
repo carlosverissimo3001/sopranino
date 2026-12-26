@@ -11,6 +11,7 @@ Name | Type
 `genre` | [Array&lt;TrackGroupDto&gt;](TrackGroupDto.md)
 `chart` | [Array&lt;TrackGroupDto&gt;](TrackGroupDto.md)
 `special` | [Array&lt;TrackGroupDto&gt;](TrackGroupDto.md)
+`event` | [Array&lt;TrackGroupDto&gt;](TrackGroupDto.md)
 
 ## Example
 
@@ -24,6 +25,7 @@ const example = {
   "genre": null,
   "chart": null,
   "special": null,
+  "event": null,
 } satisfies TrackGroupCatalogDto
 
 console.log(example)

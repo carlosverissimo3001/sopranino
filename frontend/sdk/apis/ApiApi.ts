@@ -3696,6 +3696,7 @@ export const TrackGroupControllerListTypeEnum = {
     Fame: 'FAME',
     Chart: 'CHART',
     Special: 'SPECIAL',
-    Artist: 'ARTIST'
+    Artist: 'ARTIST',
+    Event: 'EVENT'
 } as const;
 export type TrackGroupControllerListTypeEnum = typeof TrackGroupControllerListTypeEnum[keyof typeof TrackGroupControllerListTypeEnum];

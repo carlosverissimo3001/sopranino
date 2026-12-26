@@ -28,4 +28,9 @@ export class TrackGroupDto {
       'Album art of the best known song in the group, absent if none of them has any',
   })
   imageUrl?: string;
+
+  @ApiPropertyOptional({
+    description: 'When a limited-time set goes away. Absent for the rest',
+  })
+  endsAt?: Date;
 }

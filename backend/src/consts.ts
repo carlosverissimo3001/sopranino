@@ -34,6 +34,7 @@ export const MAX_JOB_HISTORY = 500; // Max number of completed/failed jobs to ke
 // Queues
 export const GAME_CLEANUP_QUEUE = 'game-cleanup';
 export const CHART_REFRESH_QUEUE = 'chart-refresh';
+export const EVENT_SETS_QUEUE = 'event-sets';
 export const DAILY_TRACK_QUEUE = 'daily-track';
 export const ROOM_CLEANUP_QUEUE = 'room-cleanup';
 export const PLAYLIST_IMPORT_QUEUE = 'playlist-import';
@@ -41,6 +42,7 @@ export const PLAYLIST_IMPORT_QUEUE = 'playlist-import';
 // Jobs
 export const CLEAN_UP_ABANDONED_GAMES_JOB = 'abandoned-games-task';
 export const REFRESH_CHARTS_JOB = 'refresh-charts';
+export const FILL_EVENT_SETS_JOB = 'fill-event-sets';
 export const FILL_DAILY_TRACK_JOB = 'fill-daily-track';
 export const EXPIRE_ABANDONED_ROOMS_JOB = 'expire-abandoned-rooms';
 export const CLOSE_ROOM_FINISH_WINDOW_JOB = 'close-room-finish-window';
@@ -60,6 +62,7 @@ export const JOB_OPTIONS_WITH_BACKOFF: JobsOptions = {
 export type JobDataMap = {
   [CLEAN_UP_ABANDONED_GAMES_JOB]: Record<string, never>;
   [REFRESH_CHARTS_JOB]: Record<string, never>;
+  [FILL_EVENT_SETS_JOB]: Record<string, never>;
   [FILL_DAILY_TRACK_JOB]: Record<string, never>;
   [EXPIRE_ABANDONED_ROOMS_JOB]: Record<string, never>;
   [CLOSE_ROOM_FINISH_WINDOW_JOB]: { roomId: string };
