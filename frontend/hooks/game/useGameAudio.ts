@@ -574,6 +574,7 @@ export function useGameAudio({
     snippetProgress: snippet.progress,
     /** Peaks of the decoded track, for the waveform. */
     snippetPeaks: snippet.peaks,
+    snippetStatus: snippet.status,
     isPlaying,
     isFullSongPlaying,
     playSnippet,

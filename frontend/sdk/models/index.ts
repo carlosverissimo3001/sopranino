@@ -32,6 +32,7 @@ export * from './GauntletHistoryEntryDto';
 export * from './GauntletHistorySummaryDto';
 export * from './GauntletLeaderboardDto';
 export * from './GauntletLeaderboardEntryDto';
+export * from './GauntletRoundDto';
 export * from './GauntletRunStateDto';
 export * from './GauntletUserLeaderboardEntryDto';
 export * from './GuessAudioDto';

@@ -13,6 +13,8 @@ Name | Type
 `actualTrack` | [ActualTrackDto](ActualTrackDto.md)
 `nextPreviewUrl` | string
 `nextSnippetDuration` | number
+`nextRound` | [GauntletRoundDto](GauntletRoundDto.md)
+`timedOut` | boolean
 `isNewPersonalBest` | boolean
 `isNewDailyBest` | boolean
 `guessedTracks` | [Array&lt;ActualTrackDto&gt;](ActualTrackDto.md)
@@ -31,6 +33,8 @@ const example = {
   "actualTrack": null,
   "nextPreviewUrl": null,
   "nextSnippetDuration": null,
+  "nextRound": null,
+  "timedOut": null,
   "isNewPersonalBest": null,
   "isNewDailyBest": null,
   "guessedTracks": null,

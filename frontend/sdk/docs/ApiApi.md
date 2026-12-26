@@ -50,6 +50,7 @@ All URIs are relative to *http://localhost*
 | [**gauntletControllerGetLeaderboard**](ApiApi.md#gauntletcontrollergetleaderboard) | **GET** /gauntlet/leaderboard | Get gauntlet leaderboard |
 | [**gauntletControllerGetPersonalBest**](ApiApi.md#gauntletcontrollergetpersonalbest) | **GET** /gauntlet/personal-best | Get user\&#39;s gauntlet personal best |
 | [**gauntletControllerGetRunState**](ApiApi.md#gauntletcontrollergetrunstate) | **GET** /gauntlet/{id} | Get current gauntlet run state |
+| [**gauntletControllerStartClock**](ApiApi.md#gauntletcontrollerstartclock) | **POST** /gauntlet/{id}/rounds/{token}/ready | Start a round\&#39;s clock, its audio having loaded |
 | [**gauntletControllerStartRun**](ApiApi.md#gauntletcontrollerstartrun) | **POST** /gauntlet/start | Start a new gauntlet run |
 | [**gauntletControllerSubmitGuess**](ApiApi.md#gauntletcontrollersubmitguess) | **POST** /gauntlet/{id}/guess | Submit a guess for the current gauntlet track |
 | [**meStatusControllerGet**](ApiApi.md#mestatuscontrollerget) | **GET** /me/status | Streak, daily and speed run state, at once |
@@ -3204,6 +3205,78 @@ example().catch(console.error);
 | Status code | Description | Response headers |
 |-------------|-------------|------------------|
 | **200** |  |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## gauntletControllerStartClock
+
+> gauntletControllerStartClock(id, token)
+
+Start a round\&#39;s clock, its audio having loaded
+
+### Example
+
+```ts
+import {
+  Configuration,
+  ApiApi,
+} from '';
+import type { GauntletControllerStartClockRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const config = new Configuration({ 
+    // To configure API key authorization: cookie
+    apiKey: "YOUR API KEY",
+  });
+  const api = new ApiApi(config);
+
+  const body = {
+    // string | The gauntlet run ID
+    id: id_example,
+    // string | The token of the current round
+    token: token_example,
+  } satisfies GauntletControllerStartClockRequest;
+
+  try {
+    const data = await api.gauntletControllerStartClock(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **id** | `string` | The gauntlet run ID | [Defaults to `undefined`] |
+| **token** | `string` | The token of the current round | [Defaults to `undefined`] |
+
+### Return type
+
+`void` (Empty response body)
+
+### Authorization
+
+[cookie](../README.md#cookie)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: Not defined
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **204** |  |  -  |
 
 [[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
 

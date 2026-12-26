@@ -12,6 +12,7 @@ Name | Type
 `artistName` | string
 `isrc` | string
 `albumName` | string
+`round` | string
 
 ## Example
 
@@ -26,6 +27,7 @@ const example = {
   "artistName": null,
   "isrc": null,
   "albumName": null,
+  "round": null,
 } satisfies SubmitGauntletGuessDto
 
 console.log(example)

@@ -55,6 +55,12 @@ export interface SubmitGauntletGuessDto {
      * @memberof SubmitGauntletGuessDto
      */
     albumName?: string;
+    /**
+     * The token of the round being answered. A guess for a round that has passed is refused rather than marked against the next song.
+     * @type {string}
+     * @memberof SubmitGauntletGuessDto
+     */
+    round?: string;
 }
 
 /**
@@ -80,6 +86,7 @@ export function SubmitGauntletGuessDtoFromJSONTyped(json: any, ignoreDiscriminat
         'artistName': json['artistName'] == null ? undefined : json['artistName'],
         'isrc': json['isrc'] == null ? undefined : json['isrc'],
         'albumName': json['albumName'] == null ? undefined : json['albumName'],
+        'round': json['round'] == null ? undefined : json['round'],
     };
 }
 
@@ -100,6 +107,7 @@ export function SubmitGauntletGuessDtoToJSONTyped(value?: SubmitGauntletGuessDto
         'artistName': value['artistName'],
         'isrc': value['isrc'],
         'albumName': value['albumName'],
+        'round': value['round'],
     };
 }
 

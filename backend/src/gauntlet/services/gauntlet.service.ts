@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import {
   GauntletDifficulty,
@@ -23,15 +24,26 @@ import { TrackDto } from '../../track/dto/track.dto';
 import { pickDeadline } from '../../track/utils/pick-deadline';
 import { evaluateGuess } from '../../game/utils/guess-evaluator';
 import { GuessResult } from '../../game/consts';
-import { GauntletRunRepository } from '../repositories/gauntlet-run.repository';
+import {
+  GauntletRunRepository,
+  RoundOpening,
+} from '../repositories/gauntlet-run.repository';
 import { GauntletRunEntity } from '../entities/gauntlet-run.entity';
 import {
+  GAUNTLET_ABANDONED_AFTER_MS,
+  GAUNTLET_LATE_GUESS_GRACE_MS,
+  GAUNTLET_LOAD_WAIT_MS,
+  GAUNTLET_MAX_PLAYS,
+  GAUNTLET_ROUND_MS,
   GAUNTLET_SNIPPET_DURATIONS,
   GAUNTLET_MAX_SAMPLING_BATCHES,
   GAUNTLET_MAX_PREVIEW_ATTEMPTS,
 } from '../consts';
 import { StartRunDto } from '../dto/start-run.dto';
-import { GauntletRunStateDto } from '../dto/gauntlet-run-state.dto';
+import {
+  GauntletRoundDto,
+  GauntletRunStateDto,
+} from '../dto/gauntlet-run-state.dto';
 import {
   ActualTrackDto,
   GauntletGuessResultDto,
@@ -49,9 +61,60 @@ import { paginate } from '../../utils/pagination/paginate';
 import { LeaderboardPeriod } from '../dto/get-leaderboard.dto';
 import { LIKED_SONGS_ID_SUFFIX } from '../../consts';
 import { differenceInSeconds, formatDate } from 'date-fns';
+import { randomUUID } from 'crypto';
+import { GauntletClipService } from './gauntlet-clip.service';
+import type { Clip } from '../utils/trim-clip';
+import type { TrackEntity } from '../../track/entities/track.entity';
 
 /** What a pick needs to know of a run, which may not exist yet. */
-type RunSource = Pick<GauntletRunEntity, 'source' | 'sourceId'>;
+type RunSource = Pick<GauntletRunEntity, 'source' | 'sourceId' | 'difficulty'>;
+
+/**
+ * Where a round's audio is, as the browser reaches it: the site forwards /api
+ * here. The token stands in for the song, which the link must not name.
+ */
+function clipUrl(run: GauntletRunEntity): string {
+  return run.roundToken
+    ? `/api/gauntlet/${run.id}/rounds/${run.roundToken}/clip`
+    : '';
+}
+
+/** The deadline allows for the audio to load, until the player says it has. */
+function newRound(): RoundOpening {
+  return {
+    roundToken: randomUUID(),
+    roundDeadlineAt: new Date(
+      Date.now() + GAUNTLET_LOAD_WAIT_MS + GAUNTLET_ROUND_MS,
+    ),
+  };
+}
+
+/** Whether the time to answer ran out, by more than `graceMs`. */
+function isTimedOut(run: GauntletRunEntity, graceMs = 0): boolean {
+  return (
+    run.roundDeadlineAt !== undefined &&
+    Date.now() > run.roundDeadlineAt.getTime() + graceMs
+  );
+}
+
+function toRound(run: GauntletRunEntity): GauntletRoundDto | undefined {
+  if (
+    run.status !== GauntletRunStatus.PLAYING ||
+    !run.roundToken ||
+    !run.roundDeadlineAt
+  ) {
+    return undefined;
+  }
+  const left = Math.max(run.roundDeadlineAt.getTime() - Date.now(), 0);
+  const msLeft = Math.min(left, GAUNTLET_ROUND_MS);
+  return {
+    token: run.roundToken,
+    msLeft,
+    loadMsLeft: left - msLeft,
+    totalMs: GAUNTLET_ROUND_MS,
+    maxPlays: GAUNTLET_MAX_PLAYS,
+  };
+}
 
 @Injectable()
 export class GauntletService {
@@ -64,6 +127,7 @@ export class GauntletService {
     private readonly poolService: PoolService,
     private readonly trackGroupService: TrackGroupService,
     private readonly trackService: TrackService,
+    private readonly clipService: GauntletClipService,
     appLogger: AppLoggerService,
   ) {
     this.logger = appLogger.child(GauntletService.name);
@@ -97,31 +161,36 @@ export class GauntletService {
     // Resume a run only when it is the one being asked for. A player who picks
     // a different source has moved on; handing back the old run would replay a
     // song from a playlist they have left.
-    const existing = await this.gauntletRunRepository.findActiveRun(userId);
+    let existing = await this.gauntletRunRepository.findActiveRun(userId);
+    // Coming back after the time ran out does not bring the song back.
+    if (existing && isTimedOut(existing)) {
+      await this.gauntletRunRepository.endTimedOut(new Date(), existing.id);
+      existing = null;
+    }
     const wanted = trackGroupId ?? playlistId ?? null;
     const isSameSource =
       existing?.source === runSource && (existing?.sourceId ?? null) === wanted;
 
-    const existingPreview =
-      existing && isSameSource && existing.currentTrack
-        ? await this.trackService.playableUrl(existing.currentTrack)
-        : null;
-
-    if (existing && isSameSource && existingPreview) {
-      return {
-        runId: existing.id,
-        score: existing.score,
-        status: existing.status,
-        difficulty: existing.difficulty,
-        previewUrl: existingPreview,
-        snippetDuration: GAUNTLET_SNIPPET_DURATIONS[existing.difficulty],
-      };
+    if (
+      existing?.currentTrack &&
+      isSameSource &&
+      (await this.clipOf(existing.currentTrack, existing.difficulty))
+    ) {
+      const resumed = existing.roundDeadlineAt
+        ? existing
+        : await this.gauntletRunRepository.addRoundClock(
+            existing.id,
+            newRound(),
+          );
+      if (resumed) {
+        return this.toRunState(resumed);
+      }
     }
 
     const sourceId = wanted ?? undefined;
-    const { trackId, previewUrl } = await this.pickNextTrack(
+    const trackId = await this.pickNextTrack(
       sessionId,
-      { source: runSource, sourceId },
+      { source: runSource, sourceId, difficulty },
       [],
     );
     const run = await this.openRun({
@@ -133,14 +202,7 @@ export class GauntletService {
       trackId,
     });
 
-    return {
-      runId: run.id,
-      score: run.score,
-      status: run.status,
-      difficulty,
-      previewUrl,
-      snippetDuration: GAUNTLET_SNIPPET_DURATIONS[difficulty],
-    };
+    return this.toRunState(run);
   }
 
   /**
@@ -165,7 +227,7 @@ export class GauntletService {
       await this.gauntletRunRepository.quitIfPlaying(closes);
     }
     const { id } = await this.gauntletRunRepository.create(run);
-    return this.gauntletRunRepository.setCurrentTrack(id, trackId, [trackId]);
+    return this.gauntletRunRepository.setCurrentTrack(id, trackId, newRound());
   }
 
   /**
@@ -192,12 +254,19 @@ export class GauntletService {
     if (!run.currentTrack) {
       throw new BadRequestException('No current track to guess');
     }
+    // A second tab, still on a song the first one has answered.
+    if (guess.round && guess.round !== run.roundToken) {
+      throw new ConflictException('This song was already answered');
+    }
+
+    const timedOut = isTimedOut(run, GAUNTLET_LATE_GUESS_GRACE_MS);
 
     // In gauntlet, only CORRECT counts. Everything else ends the run.
     const result = evaluateGuess(
       {
         trackId: guess.trackId,
-        skip: guess.skip,
+        // Whatever a late guess says, it is a skip.
+        skip: guess.skip || timedOut,
         trackName: guess.trackName,
         artistName: guess.artistName,
         albumName: guess.albumName,
@@ -237,6 +306,7 @@ export class GauntletService {
         run.id,
         endReason,
         guard,
+        timedOut ? run.roundDeadlineAt : undefined,
       );
       if (!ended) {
         throw new ConflictException('This song was already answered');
@@ -247,6 +317,7 @@ export class GauntletService {
         runOver: true,
         score: ended.score,
         status: ended.status,
+        timedOut,
         actualTrack,
         isNewPersonalBest: ended.score > prevPersonalBest,
         isNewDailyBest: ended.score > prevDailyBest,
@@ -259,20 +330,26 @@ export class GauntletService {
     // The next song is found before the point is claimed. The other way round,
     // the run would sit on an answered song for as long as Deezer takes, and a
     // second guess sent in that time would score it again.
-    const next = await this.pickNextTrack(sessionId, run, run.trackIds).catch(
-      (err: Error) => {
-        this.logger.warn(
-          `Could not pick next track for run ${run.id}: ${err.message}`,
-        );
-        return null;
-      },
-    );
+    const nextTrackId = await this.pickNextTrack(
+      sessionId,
+      run,
+      run.trackIds,
+    ).catch((err: Error) => {
+      this.logger.warn(
+        `Could not pick next track for run ${run.id}: ${err.message}`,
+      );
+      return null;
+    });
 
-    if (next) {
+    if (nextTrackId) {
       const scored = await this.gauntletRunRepository.claimCorrect(
         run.id,
         guard,
-        { trackId: next.trackId, trackIds: [...run.trackIds, next.trackId] },
+        {
+          trackId: nextTrackId,
+          trackIds: [...run.trackIds, nextTrackId],
+          ...newRound(),
+        },
       );
       if (!scored) {
         throw new ConflictException('This song was already answered');
@@ -283,8 +360,9 @@ export class GauntletService {
         score: scored.score,
         status: scored.status,
         actualTrack,
-        nextPreviewUrl: next.previewUrl,
+        nextPreviewUrl: clipUrl(scored),
         nextSnippetDuration: GAUNTLET_SNIPPET_DURATIONS[run.difficulty],
+        nextRound: toRound(scored),
       };
     }
 
@@ -349,14 +427,7 @@ export class GauntletService {
       GauntletEndReason.QUIT,
     );
 
-    return {
-      runId: ended.id,
-      score: ended.score,
-      status: ended.status,
-      difficulty: ended.difficulty,
-      previewUrl: '',
-      snippetDuration: GAUNTLET_SNIPPET_DURATIONS[ended.difficulty],
-    };
+    return this.toRunState(ended);
   }
 
   async getRunState(
@@ -373,16 +444,103 @@ export class GauntletService {
       throw new NotFoundException('Gauntlet run not found');
     }
 
+    return this.toRunState(run);
+  }
+
+  private toRunState(run: GauntletRunEntity): GauntletRunStateDto {
     return {
       runId: run.id,
       score: run.score,
       status: run.status,
       difficulty: run.difficulty,
-      previewUrl: run.currentTrack
-        ? ((await this.trackService.playableUrl(run.currentTrack)) ?? '')
-        : '',
+      previewUrl: run.status === GauntletRunStatus.PLAYING ? clipUrl(run) : '',
       snippetDuration: GAUNTLET_SNIPPET_DURATIONS[run.difficulty],
+      round: toRound(run),
     };
+  }
+
+  /** The audio of the round a player is on, and of no other. */
+  async getRoundClip(
+    sessionId: string,
+    runId: string,
+    roundToken: string,
+  ): Promise<Clip> {
+    const run = await this.requireRound(sessionId, runId, roundToken);
+    const clip = await this.clipOf(run.currentTrack, run.difficulty);
+    if (!clip) {
+      throw new ServiceUnavailableException('This song has no audio right now');
+    }
+    return clip;
+  }
+
+  /** The player has the audio, so the clock need not wait for it any more. */
+  async startClock(
+    sessionId: string,
+    runId: string,
+    roundToken: string,
+  ): Promise<void> {
+    const run = await this.requireRound(sessionId, runId, roundToken);
+    await this.gauntletRunRepository.bringDeadlineForward(run.id, {
+      roundToken,
+      roundDeadlineAt: new Date(Date.now() + GAUNTLET_ROUND_MS),
+    });
+  }
+
+  private async requireRound(
+    sessionId: string,
+    runId: string,
+    roundToken: string,
+  ): Promise<GauntletRunEntity & { currentTrack: TrackEntity }> {
+    const { id: userId } = await this.authService.getUserBySessionId(sessionId);
+
+    const run = await this.gauntletRunRepository.findById(runId);
+    if (
+      run?.userId !== userId ||
+      run.status !== GauntletRunStatus.PLAYING ||
+      run.roundToken !== roundToken ||
+      !run.currentTrack
+    ) {
+      throw new NotFoundException('Round not found');
+    }
+    return { ...run, currentTrack: run.currentTrack };
+  }
+
+  /**
+   * The page ends its own round when the time runs out. This is for the runs
+   * whose page was closed, so their score still reaches the board.
+   */
+  async endAbandonedRuns(): Promise<void> {
+    const ended = await this.gauntletRunRepository.endTimedOut(
+      new Date(Date.now() - GAUNTLET_ABANDONED_AFTER_MS),
+    );
+    if (ended > 0) {
+      this.logger.log(`Ended ${ended} speed runs nobody came back to`);
+    }
+  }
+
+  private clipOf(
+    track: TrackEntity,
+    difficulty: GauntletDifficulty,
+  ): Promise<Clip | null> {
+    return this.clipService.getClip(
+      track.id,
+      GAUNTLET_SNIPPET_DURATIONS[difficulty],
+      () => this.trackService.playableUrl(track),
+    );
+  }
+
+  /** Cut while the song is picked, so the player is not left waiting for it. */
+  private async hasClip(
+    trackId: string,
+    previewUrl: string,
+    { difficulty }: RunSource,
+  ): Promise<boolean> {
+    const clip = await this.clipService.getClip(
+      trackId,
+      GAUNTLET_SNIPPET_DURATIONS[difficulty],
+      () => Promise.resolve(previewUrl),
+    );
+    return clip !== null;
   }
 
   async getPersonalBest(sessionId: string): Promise<PersonalBestDto> {
@@ -558,12 +716,12 @@ export class GauntletService {
     sessionId: string,
     run: RunSource,
     usedTrackIds: string[],
-  ): Promise<{ trackId: string; previewUrl: string }> {
+  ): Promise<string> {
     if (
       run.source === GauntletSource.CURATED ||
       run.source === GauntletSource.IMPORTED
     ) {
-      return this.pickPoolTrack(run.sourceId, usedTrackIds);
+      return this.pickPoolTrack(run, usedTrackIds);
     }
 
     const playlistId = this.sourcePlaylistId(run);
@@ -609,7 +767,10 @@ export class GauntletService {
             spotifyTrack.id,
             spotifyTrack,
           );
-          if (!withPreview?.previewUrl) {
+          if (
+            !withPreview?.previewUrl ||
+            !(await this.hasClip(spotifyTrack.id, withPreview.previewUrl, run))
+          ) {
             continue;
           }
 
@@ -626,10 +787,7 @@ export class GauntletService {
             allArtists: spotifyTrack.allArtists,
           });
 
-          return {
-            trackId: spotifyTrack.id,
-            previewUrl: withPreview.previewUrl,
-          };
+          return spotifyTrack.id;
         } catch (err) {
           this.logger.warn(
             `Preview failed for ${spotifyTrack.id}: ${(err as Error).message}`,
@@ -660,18 +818,18 @@ export class GauntletService {
    * another drawn, rather than ending the run on a dead link.
    */
   private async pickPoolTrack(
-    trackGroupId: string | undefined,
+    run: RunSource,
     usedTrackIds: string[],
-  ): Promise<{ trackId: string; previewUrl: string }> {
+  ): Promise<string> {
     const tried = [...usedTrackIds];
 
     const outOfTime = pickDeadline();
     for (let i = 0; i < GAUNTLET_MAX_PREVIEW_ATTEMPTS && !outOfTime(); i++) {
-      const track = await this.poolService.pickTrack(tried, trackGroupId);
+      const track = await this.poolService.pickTrack(tried, run.sourceId);
       try {
         const previewUrl = await this.trackService.resolvePreview(track);
-        if (previewUrl) {
-          return { trackId: track.id, previewUrl };
+        if (previewUrl && (await this.hasClip(track.id, previewUrl, run))) {
+          return track.id;
         }
       } catch (err) {
         this.logger.warn(

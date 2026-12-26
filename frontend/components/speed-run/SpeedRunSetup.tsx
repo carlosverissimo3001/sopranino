@@ -198,7 +198,7 @@ export function SpeedRunSetup({
           </span>
         </h1>
         <p className="text-fg/50 text-sm sm:text-base">
-          One snippet. One chance. How far can you go?
+          One snippet. One chance. Beat the clock.
         </p>
         <div className="flex items-center justify-center gap-4">
           {personalBest > 0 && (

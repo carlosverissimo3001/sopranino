@@ -12,6 +12,7 @@ Name | Type
 `difficulty` | string
 `previewUrl` | string
 `snippetDuration` | number
+`round` | [GauntletRoundDto](GauntletRoundDto.md)
 
 ## Example
 
@@ -26,6 +27,7 @@ const example = {
   "difficulty": null,
   "previewUrl": null,
   "snippetDuration": null,
+  "round": null,
 } satisfies GauntletRunStateDto
 
 console.log(example)

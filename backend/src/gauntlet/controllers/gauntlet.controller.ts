@@ -2,15 +2,19 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   Param,
   Post,
   Query,
+  Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { GauntletDifficulty } from '@prisma/client';
 import {
   ApiCookieAuth,
+  ApiExcludeEndpoint,
   ApiOperation,
   ApiParam,
   ApiResponse,
@@ -26,6 +30,7 @@ import {
   THROTTLE_GUESS_LIMIT,
   THROTTLE_TTL,
 } from '@throttle/throttle.constants';
+import type { Request, Response } from 'express';
 import { GauntletService } from '../services/gauntlet.service';
 import { StartRunDto } from '../dto/start-run.dto';
 import { SubmitGauntletGuessDto } from '../dto/submit-gauntlet-guess.dto';
@@ -34,6 +39,7 @@ import { GauntletGuessResultDto } from '../dto/gauntlet-guess-result.dto';
 import { GauntletLeaderboardDto } from '../dto/gauntlet-leaderboard.dto';
 import { GauntletHistoryDto } from '../dto/gauntlet-history.dto';
 import { GetGauntletHistoryDto } from '../dto/get-gauntlet-history.dto';
+import { sendAudio } from '../utils/send-audio';
 import { PersonalBestDto } from '../dto/personal-best.dto';
 import { GetLeaderboardDto } from '../dto/get-leaderboard.dto';
 
@@ -89,6 +95,41 @@ export class GauntletController {
     @Param('id') id: string,
   ): Promise<GauntletRunStateDto> {
     return this.gauntletService.endRun(sessionId, id);
+  }
+
+  // Left out of the SDK: the browser plays it from the link a run hands out.
+  @Get(':id/rounds/:token/clip')
+  @UseGuards(SessionGuard)
+  @ApiExcludeEndpoint()
+  async getRoundClip(
+    @SessionId() sessionId: string,
+    @Param('id') id: string,
+    @Param('token') token: string,
+    @Req() req: Request,
+    @Res() res: Response,
+  ): Promise<void> {
+    const { contentType, audio } = await this.gauntletService.getRoundClip(
+      sessionId,
+      id,
+      token,
+    );
+    sendAudio(req, res, { contentType, audio });
+  }
+
+  @Post(':id/rounds/:token/ready')
+  @HttpCode(204)
+  @UseGuards(SessionGuard)
+  @ApiOperation({ summary: "Start a round's clock, its audio having loaded" })
+  @ApiParam({ name: 'id', description: 'The gauntlet run ID' })
+  @ApiParam({ name: 'token', description: 'The token of the current round' })
+  @ApiCookieAuth()
+  @ApiResponse({ status: 204 })
+  async startClock(
+    @SessionId() sessionId: string,
+    @Param('id') id: string,
+    @Param('token') token: string,
+  ): Promise<void> {
+    return this.gauntletService.startClock(sessionId, id, token);
   }
 
   @Get('personal-best')

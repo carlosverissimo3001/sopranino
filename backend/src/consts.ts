@@ -38,6 +38,7 @@ export const EVENT_SETS_QUEUE = 'event-sets';
 export const DAILY_TRACK_QUEUE = 'daily-track';
 export const ROOM_CLEANUP_QUEUE = 'room-cleanup';
 export const PLAYLIST_IMPORT_QUEUE = 'playlist-import';
+export const GAUNTLET_CLEANUP_QUEUE = 'gauntlet-cleanup';
 
 // Jobs
 export const CLEAN_UP_ABANDONED_GAMES_JOB = 'abandoned-games-task';
@@ -47,6 +48,7 @@ export const FILL_DAILY_TRACK_JOB = 'fill-daily-track';
 export const EXPIRE_ABANDONED_ROOMS_JOB = 'expire-abandoned-rooms';
 export const CLOSE_ROOM_FINISH_WINDOW_JOB = 'close-room-finish-window';
 export const FILL_PLAYLIST_IMPORT_JOB = 'fill-playlist-import';
+export const END_ABANDONED_RUNS_JOB = 'end-abandoned-runs';
 export const JOB_OPTIONS_WITH_BACKOFF: JobsOptions = {
   attempts: 3,
   backoff: {
@@ -67,6 +69,7 @@ export type JobDataMap = {
   [EXPIRE_ABANDONED_ROOMS_JOB]: Record<string, never>;
   [CLOSE_ROOM_FINISH_WINDOW_JOB]: { roomId: string };
   [FILL_PLAYLIST_IMPORT_JOB]: { trackGroupId: string };
+  [END_ABANDONED_RUNS_JOB]: Record<string, never>;
 };
 
 export type JobNames = keyof JobDataMap;

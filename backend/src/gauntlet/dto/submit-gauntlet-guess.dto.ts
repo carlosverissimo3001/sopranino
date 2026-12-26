@@ -44,4 +44,13 @@ export class SubmitGauntletGuessDto {
   @IsNotNullableOptional()
   @IsString()
   albumName?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'The token of the round being answered. A guess for a round that has passed is refused rather than marked against the next song.',
+    type: String,
+  })
+  @IsNotNullableOptional()
+  @IsString()
+  round?: string;
 }
