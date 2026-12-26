@@ -1,6 +1,7 @@
 'use client';
 
 import Image from 'next/image';
+import { NoSoundHint } from './NoSoundHint';
 import { Equalizer } from './StartingRound';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Music, Pause, Play } from 'lucide-react';
@@ -110,6 +111,13 @@ export function AlbumArtReveal({
             )}
           </div>
         </div>
+        {/* The play button that says this is hidden while the cover is it. Laid
+            over the whole row, as a short screen leaves the cover too narrow. */}
+        {onPlay && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-1.5 z-20 flex justify-center sm:hidden">
+            <NoSoundHint className="max-w-64 text-balance rounded-xl bg-black/80 px-3 py-1.5 text-center text-xs/tight font-medium text-white" />
+          </div>
+        )}
       </motion.div>
     </AnimatePresence>
   );

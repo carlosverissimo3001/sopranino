@@ -2,6 +2,7 @@
 
 import { motion } from 'framer-motion';
 import { Play, Pause } from 'lucide-react';
+import { NoSoundHint } from './NoSoundHint';
 
 const SPRING = { type: 'spring' as const, stiffness: 100, damping: 15 };
 
@@ -64,6 +65,7 @@ export function PlaySnippetButton({
           </motion.button>
         </div>
       </div>
+      <NoSoundHint className="mx-auto mt-3 max-w-sm text-balance text-xs text-fg/60" />
     </div>
   );
 }

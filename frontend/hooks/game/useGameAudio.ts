@@ -11,6 +11,7 @@ import {
   GuessAudioDtoPathEnum as SnippetPath,
   type GuessAudioDto,
 } from '@/sdk';
+import { setPlayRefused } from '@/lib/play-refusal';
 import { keepPreviewUrl } from '@/lib/preview-url';
 import { useMediaSession } from '../useMediaSession';
 import { useSnippetAudio } from './useSnippetAudio';
@@ -26,6 +27,12 @@ interface UseGameAudioOptions {
 
 /** readyState: enough decoded to play the current position. */
 const HAVE_CURRENT_DATA = 2;
+
+/** iOS ignores an element's volume but not its mute, so silence needs both. */
+function applyVolume(audio: HTMLAudioElement, volume: number) {
+  audio.volume = volume;
+  audio.muted = volume === 0;
+}
 
 export function useGameAudio({
   previewUrl: incomingUrl,
@@ -99,8 +106,8 @@ export function useGameAudio({
 
   useEffect(() => {
     volumeRef.current = volume;
-    if (audioRef.current) audioRef.current.volume = volume;
-    if (fullAudioRef.current) fullAudioRef.current.volume = volume;
+    if (audioRef.current) applyVolume(audioRef.current, volume);
+    if (fullAudioRef.current) applyVolume(fullAudioRef.current, volume);
   }, [volume]);
 
   // Started on the first touch of the page, not on the tap that wants audio:
@@ -271,12 +278,13 @@ export function useGameAudio({
       if (requestId !== playRequestIdRef.current) return;
 
       audio.currentTime = 0;
-      audio.volume = volumeRef.current;
+      applyVolume(audio, volumeRef.current);
 
       audio
         .play()
         .then(() => {
           setIsPlaying(true);
+          setPlayRefused(false);
 
           const startTime = performance.now();
           const checkTime = () => {
@@ -291,6 +299,9 @@ export function useGameAudio({
         .catch((err: unknown) => {
           console.warn('[useGameAudio] play() rejected:', err);
           setIsPlaying(false);
+          // A pause or a newer tap also rejects this one, and neither is a
+          // browser refusing to play.
+          if (requestId === playRequestIdRef.current) setPlayRefused(true);
         });
     };
 
@@ -348,6 +359,7 @@ export function useGameAudio({
       if (snippet.play(snippetDuration)) {
         playedPathRef.current = SnippetPath.WebAudio;
         setIsPlaying(true);
+        setPlayRefused(false);
         return;
       }
       logAudio('web-audio refused; falling back to element');
@@ -373,6 +385,10 @@ export function useGameAudio({
         clearTimeout(bgWarmupTimerRef.current);
       if (inlineWarmupTimerRef.current !== null)
         clearTimeout(inlineWarmupTimerRef.current);
+      // A play still pending would otherwise report its refusal on the next page.
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- a counter, not a node
+      ++playRequestIdRef.current;
+      setPlayRefused(false);
     };
   }, []);
 
@@ -398,7 +414,7 @@ export function useGameAudio({
     if (!fullAudioRef.current) return;
 
     if (fullAudioRef.current.paused) {
-      fullAudioRef.current.volume = volumeRef.current;
+      applyVolume(fullAudioRef.current, volumeRef.current);
       // The element's own play event flips the icon, not this call.
       void fullAudioRef.current.play().catch(() => {});
     } else {
@@ -512,7 +528,7 @@ export function useGameAudio({
 
     const fullAudio = fullAudioRef.current;
     if (fullAudio) {
-      fullAudio.volume = volumeRef.current;
+      applyVolume(fullAudio, volumeRef.current);
 
       const start = () => {
         revealPlayedForRef.current = previewUrl;
