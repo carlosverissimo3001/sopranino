@@ -107,11 +107,11 @@ model GameSession {
   /// One session per player per round: a room never draws a song twice. Solo
   /// games have no room, and Postgres never counts two nulls as a clash.
   @@unique([userId, multiplayerRoomId, trackId])
+  @@unique([userId, dailyDate])
   @@index([userId])
   @@index([userId, mode])
   @@index([userId, createdAt])
   @@index([multiplayerRoomId])
-  @@unique([userId, dailyDate])
   @@map("game_sessions")
 }
 
@@ -232,8 +232,12 @@ model GauntletRun {
 
   trackIds String[] @default([]) @map("track_ids")
 
-  currentTrackId String? @map("current_track_id")
-  currentTrack   Track?  @relation(fields: [currentTrackId], references: [id])
+  currentTrackId  String?   @map("current_track_id")
+  currentTrack    Track?    @relation(fields: [currentTrackId], references: [id])
+  /// Names the round to its player, who must not learn the track's id.
+  roundToken      String?   @map("round_token")
+  /// When the time to answer runs out. Null on rounds from before the clock.
+  roundDeadlineAt DateTime? @map("round_deadline_at")
 
   createdAt   DateTime  @default(now()) @map("created_at")
   completedAt DateTime? @map("completed_at")
@@ -326,8 +330,8 @@ model MultiplayerRoom {
 
   trackIds String[] @default([]) @map("track_ids")
 
-  createdAt   DateTime  @default(now()) @map("created_at")
-  updatedAt   DateTime  @updatedAt @map("updated_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
   startedAt      DateTime? @map("started_at")
   completedAt    DateTime? @map("completed_at")
   finishDeadline DateTime? @map("finish_deadline")

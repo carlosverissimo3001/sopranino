@@ -384,6 +384,11 @@ export interface GauntletControllerGetRunStateRequest {
     id: string;
 }
 
+export interface GauntletControllerStartClockRequest {
+    id: string;
+    token: string;
+}
+
 export interface GauntletControllerStartRunRequest {
     startRunDto: StartRunDto;
 }
@@ -2256,6 +2261,50 @@ export class ApiApi extends runtime.BaseAPI {
     async gauntletControllerGetRunState(requestParameters: GauntletControllerGetRunStateRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<GauntletRunStateDto> {
         const response = await this.gauntletControllerGetRunStateRaw(requestParameters, initOverrides);
         return await response.value();
+    }
+
+    /**
+     * Start a round\'s clock, its audio having loaded
+     */
+    async gauntletControllerStartClockRaw(requestParameters: GauntletControllerStartClockRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        if (requestParameters['id'] == null) {
+            throw new runtime.RequiredError(
+                'id',
+                'Required parameter "id" was null or undefined when calling gauntletControllerStartClock().'
+            );
+        }
+
+        if (requestParameters['token'] == null) {
+            throw new runtime.RequiredError(
+                'token',
+                'Required parameter "token" was null or undefined when calling gauntletControllerStartClock().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/gauntlet/{id}/rounds/{token}/ready`;
+        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
+        urlPath = urlPath.replace(`{${"token"}}`, encodeURIComponent(String(requestParameters['token'])));
+
+        const response = await this.request({
+            path: urlPath,
+            method: 'POST',
+            headers: headerParameters,
+            query: queryParameters,
+        }, initOverrides);
+
+        return new runtime.VoidApiResponse(response);
+    }
+
+    /**
+     * Start a round\'s clock, its audio having loaded
+     */
+    async gauntletControllerStartClock(requestParameters: GauntletControllerStartClockRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
+        await this.gauntletControllerStartClockRaw(requestParameters, initOverrides);
     }
 
     /**

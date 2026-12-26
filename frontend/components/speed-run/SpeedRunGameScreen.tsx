@@ -9,6 +9,8 @@ import { GuessInput } from '@/components/game/GuessInput';
 import { PlaySnippetButton } from '@/components/game/PlaySnippetButton';
 import { useSpotifyTrackSearch } from '@/hooks/spotify/useSpotifyTrackSearch';
 import { useGauntletAudio } from '@/hooks/speed-run/useSpeedRunAudio';
+import { useRoundClock } from '@/hooks/speed-run/useRoundClock';
+import { HURRY_SECONDS, RoundClockRing } from './RoundClockRing';
 import { VolumeSlider } from '@/components/game/VolumeSlider';
 import type {
   useGauntletRun,
@@ -18,6 +20,8 @@ import { GameStatsDtoModeEnum as GameMode } from '@/sdk';
 
 const MILESTONES = [5, 10, 15, 20];
 const CORRECT_FLASH_MS = 1600;
+/** Read out to a screen reader. Every second would talk over the song. */
+const SPOKEN_SECONDS = [10, HURRY_SECONDS];
 
 function getFireEmojis(score: number): string {
   if (score >= 20) return '🔥🔥🔥🔥';
@@ -49,9 +53,36 @@ export function SpeedRunGameScreen({
     snippetDuration: run.snippetDuration,
     volume,
     runEnded: run.phase === 'ENDED',
+    round: run.round,
   });
-  const { audioRef, fullAudioRef, isPlaying, playSnippet, pauseSnippet } =
-    audio;
+  const {
+    audioRef,
+    fullAudioRef,
+    isPlaying,
+    playSnippet,
+    pauseSnippet,
+    playsLeft,
+    isSettled,
+  } = audio;
+  const isEnded = run.phase === 'ENDED';
+
+  const clock = useRoundClock({
+    runId: run.runId,
+    round: isEnded ? null : run.round,
+    isAudioSettled: isSettled,
+  });
+  // A guess already sent is waited for: right, it moves on to the next song.
+  const isTimeUp = !!clock?.isOver && !run.isSubmitting;
+  const { timeOut } = run;
+  useEffect(() => {
+    if (isTimeUp) timeOut();
+  }, [isTimeUp, timeOut]);
+  let spoken = '';
+  if (isEnded) {
+    spoken = run.timedOut ? "Time's up. Run over." : '';
+  } else if (clock?.isRunning && SPOKEN_SECONDS.includes(clock.secondsLeft)) {
+    spoken = `${clock.secondsLeft} seconds left`;
+  }
 
   useEffect(() => {
     if (run.score > prevScoreRef.current) {
@@ -99,7 +130,6 @@ export function SpeedRunGameScreen({
     search.handleClearSelection();
   }, [run, search]);
 
-  const isEnded = run.phase === 'ENDED';
   const fires = getFireEmojis(run.score);
   const isNewBest = run.score > personalBest || run.isNewPersonalBest;
 
@@ -111,6 +141,10 @@ export function SpeedRunGameScreen({
       <div className="flex justify-end">
         <VolumeSlider volume={volume} onVolumeChange={onVolumeChange} />
       </div>
+
+      <p role="status" className="sr-only">
+        {spoken}
+      </p>
 
       {/* hidden audio elements */}
       <audio ref={audioRef} src={run.previewUrl ?? undefined} preload="auto" />
@@ -209,14 +243,37 @@ export function SpeedRunGameScreen({
             isPlaying={isPlaying}
             onPlay={playSnippet}
             onPause={pauseSnippet}
-            disabled={!run.previewUrl}
+            // The last play can still be paused.
+            disabled={!run.previewUrl || (playsLeft === 0 && !isPlaying)}
+            ring={
+              clock &&
+              run.round && <RoundClockRing key={run.round.token} {...clock} />
+            }
           />
+
+          {clock && (
+            <p
+              role="timer"
+              className={`mt-1 text-sm font-semibold tabular-nums ${
+                clock.secondsLeft <= HURRY_SECONDS
+                  ? 'text-red-500'
+                  : 'text-fg/60'
+              }`}
+            >
+              {clock.secondsLeft}s left
+            </p>
+          )}
 
           <p className="text-xs text-fg/30 font-medium">
             {run.snippetDuration}s snippet
             {run.difficulty && (
               <span className="ml-1 text-fg/20">
                 · {run.difficulty.toLowerCase()}
+              </span>
+            )}
+            {playsLeft !== null && (
+              <span className="ml-1">
+                · {playsLeft === 1 ? '1 play' : `${playsLeft} plays`} left
               </span>
             )}
           </p>
@@ -244,6 +301,7 @@ export function SpeedRunGameScreen({
             personalBest={personalBest}
             isNewBest={isNewBest}
             isNewDailyBest={run.isNewDailyBest}
+            timedOut={run.timedOut}
             gameOverTrack={run.gameOverTrack}
             guessedTracks={run.guessedTracks ?? run.recentTracks}
             onPlayAgain={run.reset}
@@ -283,6 +341,7 @@ function GameOverPanel({
   personalBest,
   isNewBest,
   isNewDailyBest,
+  timedOut,
   gameOverTrack,
   guessedTracks,
   onPlayAgain,
@@ -291,6 +350,7 @@ function GameOverPanel({
   personalBest: number;
   isNewBest: boolean;
   isNewDailyBest: boolean;
+  timedOut: boolean;
   gameOverTrack: { name: string; artistName: string; albumArt?: string } | null;
   guessedTracks: RecentTrack[];
   onPlayAgain: () => void;
@@ -313,7 +373,7 @@ function GameOverPanel({
       {/* Run over label */}
       <div className="text-center">
         <p className="text-xs font-bold uppercase tracking-widest text-fg/30 mb-3">
-          Run over
+          {timedOut ? "Time's up" : 'Run over'}
         </p>
 
         {/* Celebrations */}

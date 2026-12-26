@@ -18,6 +18,7 @@ import {
   transactionStorage,
 } from '@transaction/transaction.store';
 import { GauntletService } from './gauntlet.service';
+import { GauntletClipService } from './gauntlet-clip.service';
 import { GauntletRunRepository } from '../repositories/gauntlet-run.repository';
 import { AuthService } from '@auth/services/auth.service';
 import { PlaylistService } from '../../playlist/services/playlist.service';
@@ -69,6 +70,7 @@ describe('GauntletService.getLeaderboard', () => {
         { provide: PoolService, useValue: {} },
         { provide: TrackGroupService, useValue: {} },
         { provide: TrackService, useValue: {} },
+        { provide: GauntletClipService, useValue: {} },
         { provide: AppLoggerService, useValue: mockLogger },
       ],
     }).compile();
@@ -250,6 +252,7 @@ function run(overrides: Record<string, unknown> = {}) {
     source: GauntletSource.PLAYLIST,
     sourceId: PLAYLIST,
     trackIds: [],
+    roundToken: 'round-1',
     currentTrack: {
       id: 'track-1',
       name: 'Song',
@@ -280,6 +283,9 @@ describe('GauntletService and the source a run draws from', () => {
     findActiveRun: jest.fn(),
     findById: jest.fn(),
     setCurrentTrack: jest.fn(),
+    addRoundClock: jest.fn(),
+    bringDeadlineForward: jest.fn(),
+    endTimedOut: jest.fn(),
     endRun: jest.fn(),
     quitIfPlaying: jest.fn(),
     claimCorrectAndEnd: jest.fn(),
@@ -311,9 +317,15 @@ describe('GauntletService and the source a run draws from', () => {
     resolvePreview: jest.fn(),
     findMany: jest.fn(),
   };
+  const clip = { contentType: 'audio/mpeg', audio: Buffer.from('clip') };
+  const clipService = { getClip: jest.fn() };
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    clipService.getClip.mockImplementation(
+      async (_id: string, _seconds: number, url: () => Promise<unknown>) =>
+        (await url()) ? clip : null,
+    );
     // @Transactional() reaches for the client the app sets at bootstrap.
     setBasePrismaClient({
       $transaction: (fn: (tx: unknown) => Promise<unknown>) => fn({}),
@@ -363,6 +375,7 @@ describe('GauntletService and the source a run draws from', () => {
         { provide: PoolService, useValue: poolService },
         { provide: TrackGroupService, useValue: trackGroupService },
         { provide: TrackService, useValue: trackService },
+        { provide: GauntletClipService, useValue: clipService },
         { provide: AppLoggerService, useValue: mockLogger },
       ],
     }).compile();
@@ -370,7 +383,9 @@ describe('GauntletService and the source a run draws from', () => {
   });
 
   it('resumes the run when the same source is asked for again', async () => {
-    repo.findActiveRun.mockResolvedValue(run());
+    repo.findActiveRun.mockResolvedValue(
+      run({ roundDeadlineAt: new Date(Date.now() + 10_000) }),
+    );
     trackService.playableUrl.mockResolvedValue('https://example.test/p.mp3');
 
     const state = await service.startRun(SESSION_ID, startDto());
@@ -651,6 +666,8 @@ describe('GauntletService and the source a run draws from', () => {
     expect(repo.claimCorrect).toHaveBeenCalledWith(RUN_ID, expect.anything(), {
       trackId: 'pool-track-1',
       trackIds: ['track-1', 'pool-track-1'],
+      roundToken: expect.any(String),
+      roundDeadlineAt: expect.any(Date),
     });
   });
 
@@ -666,6 +683,235 @@ describe('GauntletService and the source a run draws from', () => {
 
     expect(result.runOver).toBe(true);
     expect(playlistService.getPlaylistFirstTracks).not.toHaveBeenCalled();
+  });
+
+  describe('what a player is told of a song before they answer', () => {
+    const PREVIEW = 'https://cdnt-preview.dzcdn.net/secret.mp3';
+    const answer = {
+      id: 'track-1',
+      name: 'Secret Song',
+      artistName: 'Secret Artist',
+      allArtists: ['Secret Artist'],
+      albumImageUrl: 'https://example.test/secret.png',
+      previewUrl: PREVIEW,
+    };
+    const CLIP_URL = `/api/gauntlet/${RUN_ID}/rounds/round-1/clip`;
+
+    beforeEach(() => {
+      trackService.playableUrl.mockResolvedValue(PREVIEW);
+      trackService.resolvePreview.mockResolvedValue(PREVIEW);
+      trackService.getTrackWithPreview.mockResolvedValue(answer);
+      repo.setCurrentTrack.mockResolvedValue(run({ currentTrack: answer }));
+    });
+
+    it('starts a run with a link that does not say which song it is', async () => {
+      const state = await service.startRun(SESSION_ID, startDto());
+
+      expect(state.previewUrl).toBe(CLIP_URL);
+      expect(JSON.stringify(state)).not.toMatch(/secret|track-/i);
+    });
+
+    it('resumes, reads and moves on without naming the song either', async () => {
+      repo.findActiveRun.mockResolvedValue(run({ currentTrack: answer }));
+      repo.findById.mockResolvedValue(run({ currentTrack: answer }));
+      repo.claimCorrect.mockResolvedValue(
+        run({ score: 1, roundToken: 'round-2', currentTrack: answer }),
+      );
+
+      const resumed = await service.startRun(SESSION_ID, startDto());
+      const read = await service.getRunState(SESSION_ID, RUN_ID);
+      const { nextPreviewUrl } = await service.submitGuess(SESSION_ID, RUN_ID, {
+        trackId: 'track-1',
+      });
+
+      expect(JSON.stringify([resumed, read])).not.toMatch(/secret|track-/i);
+      expect(nextPreviewUrl).toBe(
+        `/api/gauntlet/${RUN_ID}/rounds/round-2/clip`,
+      );
+    });
+
+    it('gives every round a token of its own', async () => {
+      await service.startRun(SESSION_ID, startDto());
+      await service.startRun(SESSION_ID, startDto());
+
+      const [first, second] = repo.setCurrentTrack.mock.calls;
+      expect(first[2].roundToken).not.toBe(second[2].roundToken);
+    });
+
+    it('passes over a song whose clip cannot be cut', async () => {
+      const curated = { source: GauntletSource.CURATED, playlistId: undefined };
+      poolService.pickTrack
+        .mockResolvedValueOnce({ id: 'no-audio' })
+        .mockResolvedValueOnce({ id: 'plays' });
+      clipService.getClip.mockResolvedValueOnce(null);
+
+      await service.startRun(SESSION_ID, startDto(curated));
+
+      expect(repo.setCurrentTrack).toHaveBeenCalledWith(
+        RUN_ID,
+        'plays',
+        expect.anything(),
+      );
+    });
+
+    it('plays the clip to the player whose round it is, at its length', async () => {
+      repo.findById.mockResolvedValue(run({ currentTrack: answer }));
+
+      const played = await service.getRoundClip(SESSION_ID, RUN_ID, 'round-1');
+
+      expect(played).toBe(clip);
+      expect(clipService.getClip).toHaveBeenCalledWith(
+        'track-1',
+        4,
+        expect.any(Function),
+      );
+    });
+
+    it.each([
+      ['another player', { userId: 'somebody-else' }],
+      ['a round that is over', { roundToken: 'round-2' }],
+      ['a run that is over', { status: GauntletRunStatus.ENDED }],
+    ])('does not play the clip to %s', async (_who, overrides) => {
+      repo.findById.mockResolvedValue(run(overrides));
+
+      await expect(
+        service.getRoundClip(SESSION_ID, RUN_ID, 'round-1'),
+      ).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('the clock on a round', () => {
+    const NOW = new Date('2026-12-26T12:00:00Z');
+    const inMs = (ms: number) => new Date(NOW.getTime() + ms);
+
+    beforeEach(() => {
+      jest.useFakeTimers({ now: NOW });
+      trackService.playableUrl.mockResolvedValue('https://example.test/p.mp3');
+      repo.endRun.mockResolvedValue(run({ status: GauntletRunStatus.ENDED }));
+      repo.setCurrentTrack.mockImplementation((_id, _track, round) =>
+        Promise.resolve(run(round)),
+      );
+    });
+    afterEach(() => jest.useRealTimers());
+
+    it('gives a new round its whole time, once the audio has loaded', async () => {
+      const { round } = await service.startRun(SESSION_ID, startDto());
+
+      expect(round).toEqual({
+        token: expect.any(String),
+        msLeft: 30_000,
+        loadMsLeft: 5000,
+        totalMs: 30_000,
+        maxPlays: 3,
+      });
+    });
+
+    it('starts the clock when the player says the audio is there', async () => {
+      repo.findById.mockResolvedValue(run({ roundDeadlineAt: inMs(34_000) }));
+
+      await service.startClock(SESSION_ID, RUN_ID, 'round-1');
+
+      expect(repo.bringDeadlineForward).toHaveBeenCalledWith(RUN_ID, {
+        roundToken: 'round-1',
+        roundDeadlineAt: inMs(30_000),
+      });
+    });
+
+    it("starts nobody else's clock", async () => {
+      repo.findById.mockResolvedValue(run({ userId: 'somebody-else' }));
+
+      await expect(
+        service.startClock(SESSION_ID, RUN_ID, 'round-1'),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it('resumes a round with the time it had left', async () => {
+      repo.findActiveRun.mockResolvedValue(
+        run({ roundDeadlineAt: inMs(12_000) }),
+      );
+
+      const { round } = await service.startRun(SESSION_ID, startDto());
+
+      expect(round).toMatchObject({ msLeft: 12_000, loadMsLeft: 0 });
+      expect(repo.addRoundClock).not.toHaveBeenCalled();
+    });
+
+    it('starts afresh when the time ran out while the player was away', async () => {
+      repo.findActiveRun.mockResolvedValue(run({ roundDeadlineAt: inMs(-1) }));
+
+      await service.startRun(SESSION_ID, startDto());
+
+      expect(repo.endTimedOut).toHaveBeenCalledWith(NOW, RUN_ID);
+      expect(repo.create).toHaveBeenCalled();
+    });
+
+    it('puts a clock on a run from before there was one', async () => {
+      repo.findActiveRun.mockResolvedValue(run({ roundToken: undefined }));
+      repo.addRoundClock.mockImplementation((_id, round) =>
+        Promise.resolve(run(round)),
+      );
+
+      const state = await service.startRun(SESSION_ID, startDto());
+
+      expect(state.runId).toBe(RUN_ID);
+      expect(state.round?.msLeft).toBe(30_000);
+      expect(state.previewUrl).toContain(state.round?.token);
+    });
+
+    it('takes a right answer that comes too late for a skip', async () => {
+      const deadline = inMs(-2001);
+      repo.findById.mockResolvedValue(run({ roundDeadlineAt: deadline }));
+      repo.claimEnd.mockResolvedValue(run({ status: GauntletRunStatus.ENDED }));
+
+      const result = await service.submitGuess(SESSION_ID, RUN_ID, {
+        trackId: 'track-1',
+      });
+
+      expect(result).toMatchObject({
+        correct: false,
+        runOver: true,
+        timedOut: true,
+      });
+      expect(repo.claimEnd).toHaveBeenCalledWith(
+        RUN_ID,
+        GauntletEndReason.SKIP,
+        expect.anything(),
+        deadline,
+      );
+      expect(repo.claimCorrect).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['was on its way when the time ran out', inMs(-1900)],
+      ['belongs to a run from before the clock', undefined],
+    ])('counts an answer that %s', async (_which, roundDeadlineAt) => {
+      repo.findById.mockResolvedValue(run({ roundDeadlineAt }));
+
+      const result = await service.submitGuess(SESSION_ID, RUN_ID, {
+        trackId: 'track-1',
+      });
+
+      expect(result.correct).toBe(true);
+    });
+
+    // Its clock runs out on a song the first tab has already moved past.
+    it('does not let a second tab end the round after its own', async () => {
+      repo.findById.mockResolvedValue(run({ roundToken: 'round-2' }));
+
+      await expect(
+        service.submitGuess(SESSION_ID, RUN_ID, {
+          skip: true,
+          round: 'round-1',
+        }),
+      ).rejects.toThrow(ConflictException);
+      expect(repo.claimEnd).not.toHaveBeenCalled();
+    });
+
+    it('ends the runs whose page was closed, a while after their time', async () => {
+      await service.endAbandonedRuns();
+
+      expect(repo.endTimedOut).toHaveBeenCalledWith(inMs(-90_000));
+    });
   });
 
   describe('the songs a finished run hands back', () => {
