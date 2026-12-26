@@ -57,9 +57,6 @@ export function ShareRecap({ recap }: { recap: RecapDto }) {
         <Download className="mr-2 h-5 w-5 [@media(pointer:coarse)]:hidden" />
         {isError ? 'Try the image again' : 'Share your year'}
       </Button>
-      <p className="mt-3 shrink-0 text-center text-sm text-white/70">
-        Nobody sees your numbers unless you send it.
-      </p>
     </div>
   );
 }

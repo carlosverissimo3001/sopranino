@@ -21,6 +21,9 @@ interface Screen {
 const TITLE =
   'text-balance text-[clamp(2.5rem,12cqw,4rem)] font-bold leading-[0.95] tracking-tight';
 
+const ARROW =
+  'pointer-events-auto flex h-16 w-16 items-center justify-center rounded-full text-white/60 transition-colors hover:bg-white/10 hover:text-white';
+
 /** One idea a screen, and only the ones this player has something for. */
 function screensFor(recap: RecapDto): Screen[] {
   // Once is luck. These screens praise the player, so they wait for a reason.
@@ -336,16 +339,29 @@ export function RecapStory({ recap }: { recap: RecapDto }) {
         </div>
       </div>
 
-      {/* A mouse has nothing to say the sides can be clicked. */}
-      <span
+      {/* A mouse has nothing to say the sides can be clicked. These repeat the
+          two buttons above, so the keyboard and screen readers skip them. */}
+      <div
         aria-hidden
-        className="pointer-events-none absolute inset-y-0 left-1/2 hidden w-[600px] -translate-x-1/2 items-center justify-between text-white/60 lg:flex"
+        className="pointer-events-none absolute inset-y-0 left-1/2 hidden w-[600px] -translate-x-1/2 items-center justify-between sm:flex"
       >
-        <ChevronLeft
-          className={`h-10 w-10 ${index === 0 ? 'opacity-0' : ''}`}
-        />
-        <ChevronRight className={`h-10 w-10 ${isLast ? 'opacity-0' : ''}`} />
-      </span>
+        <button
+          type="button"
+          tabIndex={-1}
+          onClick={() => go(-1)}
+          className={`${ARROW} ${index === 0 ? 'invisible' : ''}`}
+        >
+          <ChevronLeft className="h-10 w-10" />
+        </button>
+        <button
+          type="button"
+          tabIndex={-1}
+          onClick={() => go(1)}
+          className={`${ARROW} ${isLast ? 'invisible' : ''}`}
+        >
+          <ChevronRight className="h-10 w-10" />
+        </button>
+      </div>
     </main>
   );
 }
