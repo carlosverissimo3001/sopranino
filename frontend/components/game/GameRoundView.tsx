@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, type ReactNode } from 'react';
 import { motion, AnimatePresence, Variants } from 'framer-motion';
 import { useImageColor } from '@/hooks/misc/useImageColor';
+import { useAboveKeyboard } from '@/hooks/game/useAboveKeyboard';
+import { useIsBelowSm } from '@/hooks/useIsBelowSm';
 import type { useGameAudio } from '@/hooks/game/useGameAudio';
 import { useUserPreferences } from '@/hooks/user-preferences/useUserPreferences';
 import type { GuessHistoryDtoResultEnum, HintDto, TrackOptionDto } from '@/sdk';
@@ -150,6 +152,10 @@ export function GameRoundView({
       node.focus({ preventScroll: true });
   }, []);
 
+  // Pinned to the bottom on a phone, which is where the keyboard comes up.
+  const guessBox = useRef<HTMLDivElement>(null);
+  useAboveKeyboard(guessBox, useIsBelowSm() && !isOver);
+
   const albumArtColor = useImageColor(isOver ? round.answerImageUrl : null);
 
   return (
@@ -280,6 +286,7 @@ export function GameRoundView({
             ) : (
               <div
                 key={`guess-${roundKey}`}
+                ref={guessBox}
                 className="sticky bottom-0 z-20 order-last -mx-3 mt-auto bg-[rgb(var(--bg))] px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:relative sm:order-none sm:mx-0 sm:mt-0 sm:bg-transparent sm:p-0"
               >
                 <GuessInput

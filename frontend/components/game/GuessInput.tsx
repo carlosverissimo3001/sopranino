@@ -477,7 +477,8 @@ export function GuessInput({
           disabled={!selectedTrack || submitPending || disabled}
           whileHover={selectedTrack && !submitPending ? { scale: 1.02 } : {}}
           whileTap={selectedTrack && !submitPending ? { scale: 0.98 } : {}}
-          className={`flex-1 py-2.5 rounded-xl font-semibold text-sm transition-all min-h-[44px] touch-manipulation ${
+          // Takes the focus after a pick, which a finger does not need to see.
+          className={`flex-1 py-2.5 rounded-xl font-semibold text-sm transition-all min-h-[44px] touch-manipulation [@media(pointer:coarse)]:outline-none ${
             selectedTrack && !submitPending && !disabled
               ? 'bg-[#1DB954] hover:bg-[#1ed760] text-black shadow-lg shadow-[#1DB954]/20 active:scale-95'
               : 'bg-fg/10 text-fg/30 border border-fg/[0.12] cursor-not-allowed'
