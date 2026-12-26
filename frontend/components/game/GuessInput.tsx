@@ -55,8 +55,11 @@ type FocusAfter = 'answer' | 'skip';
 /** Focus on a touch screen brings the keyboard up over the round. */
 const canFocusInput = () => window.matchMedia('(pointer: fine)').matches;
 
+/** A button disabled a moment ago still holds the focus it is about to drop. */
 const focusIsLost = () =>
-  !document.activeElement || document.activeElement === document.body;
+  !document.activeElement ||
+  document.activeElement === document.body ||
+  document.activeElement.matches(':disabled');
 
 interface TrackRowProps {
   tracks: TrackOptionDto[];
