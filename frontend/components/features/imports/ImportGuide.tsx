@@ -38,7 +38,6 @@ function Shot({ slide }: { slide: GuideSlide }) {
           // Must track the dialog's widths, or Next serves a narrower file
           // and the browser stretches it.
           sizes="(max-width: 640px) 92vw, (max-width: 1024px) 672px, 768px"
-          quality={90}
           className="object-cover"
         />
       ) : (

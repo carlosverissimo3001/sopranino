@@ -31,6 +31,7 @@ function PlaylistCardComponent({ playlist, source }: PlaylistCardProps) {
             <CoverImage
               src={imageUrl}
               fill
+              sizes="(max-width: 639px) 45vw, 320px"
               fallback={
                 <div className="dark w-full h-full bg-zinc-800 flex items-center justify-center">
                   <ListMusic className="text-fg/10 w-12 h-12" />

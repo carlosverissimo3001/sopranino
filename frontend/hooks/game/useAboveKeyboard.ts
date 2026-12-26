@@ -8,8 +8,9 @@ const KEYBOARD_MIN_PX = 120;
 /** How long the keyboard takes to say how tall it is, if one comes at all. */
 const KEYBOARD_WAIT_MS = 700;
 
-/** Before the first keyboard there is only a guess, and too high is safe. */
-const FIRST_GUESS = 0.55;
+/** Before the first keyboard there is only a guess: the tallest an iPhone has,
+    as the box is seen to drop by whatever this is over. They are 330 to 353. */
+const FIRST_GUESS_PX = 355;
 
 /** Only Safari on iOS lays the keyboard over the page and then moves the page. */
 const isTouchSafari = () =>
@@ -24,7 +25,8 @@ let lastCovered = 0;
  * the round off the top and leaves a gap below the field, and no scroll undoes
  * it. It only does so to a field the keyboard would cover. So the box moves up
  * as it takes focus, before Safari looks, and settles once the keyboard has a
- * height. Other browsers shrink the page and need none of this.
+ * height. Other browsers shrink the page and need none of this,
+ * as does Safari from iOS 27.
  */
 export function useAboveKeyboard(
   ref: RefObject<HTMLElement | null>,
@@ -62,7 +64,7 @@ export function useAboveKeyboard(
       const target = event.target as HTMLElement;
       if (target.tagName !== 'INPUT' || !ref.current?.contains(target)) return;
       focused = true;
-      lift(lastCovered || document.documentElement.clientHeight * FIRST_GUESS);
+      lift(lastCovered || FIRST_GUESS_PX);
       clearTimeout(timer);
       timer = setTimeout(settle, KEYBOARD_WAIT_MS);
     };
@@ -75,12 +77,18 @@ export function useAboveKeyboard(
     document.addEventListener('focusin', onFocusIn);
     document.addEventListener('focusout', onFocusOut);
     viewport.addEventListener('resize', settle);
+    // Where the page does shrink for the keyboard, the box has already moved
+    // with it. This hears of that before the frame is painted; the viewport's
+    // own event comes two frames later, with the box lifted twice until then.
+    const page = new ResizeObserver(settle);
+    page.observe(document.documentElement);
     return () => {
       clearTimeout(timer);
       if (box) box.style.transform = '';
       document.removeEventListener('focusin', onFocusIn);
       document.removeEventListener('focusout', onFocusOut);
       viewport.removeEventListener('resize', settle);
+      page.disconnect();
     };
   }, [ref, enabled]);
 }

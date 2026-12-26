@@ -69,17 +69,9 @@ const nextConfig: NextConfig = {
     };
   },
   images: {
-    // The guide's screenshots need more than the default 75.
-    qualities: [75, 90],
-    remotePatterns: [
-      { protocol: 'https', hostname: 'picsum.photos' },
-      { protocol: 'https', hostname: 'i.scdn.co' },
-      { protocol: 'https', hostname: '*.scdn.co' },
-      { protocol: 'https', hostname: '*.spotifycdn.com' },
-      { protocol: 'https', hostname: '*.dzcdn.net' },
-      { protocol: 'https', hostname: 'res.cloudinary.com' },
-      { protocol: 'https', hostname: 'flagcdn.com' },
-    ],
+    // Every picture comes from its own host, never through /_next/image.
+    loader: 'custom',
+    loaderFile: './lib/image-loader.ts',
   },
 };
 
