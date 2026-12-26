@@ -8,7 +8,11 @@ import { RECENCY_PER_DECADE, RECENCY_PIVOT_YEAR } from '../../consts';
  * reachable, just less often than a 2020 one.
  */
 export function weightFor(candidate: PoolCandidate): number {
-  const decades = (candidate.year - RECENCY_PIVOT_YEAR) / 10;
+  // A song of unknown year is tilted neither way: as year 0 it would weigh
+  // nothing and never be picked.
+  const decades = candidate.year
+    ? (candidate.year - RECENCY_PIVOT_YEAR) / 10
+    : 0;
   return Math.max(candidate.fame, 1) * Math.pow(RECENCY_PER_DECADE, decades);
 }
 

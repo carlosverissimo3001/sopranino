@@ -63,13 +63,12 @@ export class DeezerClient {
     return this.get<DeezerPlaylistTrack>(`/track/${id}`);
   }
 
-  async releaseYear(trackId: number): Promise<number> {
+  /** Absent when Deezer does not say, rather than a guess at it. */
+  async releaseYear(trackId: number): Promise<number | undefined> {
     const track = await this.get<{ release_date?: string }>(
       `/track/${trackId}`,
     );
     const year = Number(track.ok && track.body.release_date?.slice(0, 4));
-    return Number.isFinite(year) && year > 1900
-      ? year
-      : new Date().getFullYear();
+    return year > 1900 ? year : undefined;
   }
 }

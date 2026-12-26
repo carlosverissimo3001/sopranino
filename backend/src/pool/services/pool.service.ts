@@ -120,7 +120,7 @@ export class PoolService {
   }
 
   addGroupOnly(
-    rows: { id: string; isrc: string; year: number; fame: number }[],
+    rows: { id: string; isrc: string; year?: number; fame: number }[],
   ): Promise<void> {
     return this.poolTrackRepository.createGroupOnly(rows);
   }

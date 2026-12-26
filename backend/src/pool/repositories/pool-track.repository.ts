@@ -2,9 +2,13 @@ import { Injectable } from '@nestjs/common';
 import { TrackGroupType } from '@prisma/client';
 import { PrismaService } from '@prisma/prisma.service';
 
+/** The column takes no null, and 0 falls in no decade. */
+const UNKNOWN_YEAR = 0;
+
 export interface PoolCandidate {
   id: string;
   fame: number;
+  /** 0 when nobody could say. */
   year: number;
 }
 
@@ -75,11 +79,15 @@ export class PoolTrackRepository {
    * and draw eligibility, so being in a set never pulls it out of the shuffle.
    */
   async createGroupOnly(
-    rows: { id: string; isrc: string; year: number; fame: number }[],
+    rows: { id: string; isrc: string; year?: number; fame: number }[],
   ): Promise<void> {
     if (!rows.length) return;
     await this.prisma.poolTrack.createMany({
-      data: rows.map((row) => ({ ...row, groupOnly: true })),
+      data: rows.map((row) => ({
+        ...row,
+        year: row.year ?? UNKNOWN_YEAR,
+        groupOnly: true,
+      })),
       skipDuplicates: true,
     });
   }
@@ -105,6 +113,7 @@ export class PoolTrackRepository {
     const [total, years, refreshed] = await Promise.all([
       this.prisma.poolTrack.count(),
       this.prisma.poolTrack.aggregate({
+        where: { year: { gt: UNKNOWN_YEAR } },
         _min: { year: true },
         _max: { year: true },
       }),

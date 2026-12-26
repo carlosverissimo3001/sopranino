@@ -31,4 +31,13 @@ describe('mapGameSession', () => {
     expect(guesses[0].audio).toEqual(audio);
     expect(guesses[1]).not.toHaveProperty('audio');
   });
+
+  it("keeps each guess's album", () => {
+    const { guesses } = mapGameSession(
+      session([{ result: 'ALBUM', albumName: 'Record' }, { result: 'SKIP' }]),
+    );
+
+    expect(guesses[0].albumName).toBe('Record');
+    expect(guesses[1]).not.toHaveProperty('albumName');
+  });
 });

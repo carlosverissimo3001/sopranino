@@ -40,6 +40,9 @@ import {
   SESSION_COOKIE_NAME,
 } from '../../consts';
 
+/** Every socket one player has open, to act on them wherever they connected. */
+const socketsOf = (userId: string) => `user:${userId}`;
+
 @WebSocketGateway({
   cors: {
     origin: [
@@ -162,6 +165,8 @@ export class RoomsGateway
       // author's name, and the room list is not keyed by it.
       client.data.displayName = user.displayName;
       client.data.avatarUrl = user.avatarUrl ?? undefined;
+
+      await client.join(socketsOf(user.id));
 
       this.logger.debug(`Client connected: ${client.id} (user ${user.id})`);
       client.emit('authenticated');
@@ -464,10 +469,14 @@ export class RoomsGateway
     await this.emitPresenceUpdate(roomId);
   }
 
-  /** Tells one player they are out, so their tab can act on it. */
+  /**
+   * Tells one player they are out, so their tab can act on it, then takes
+   * their sockets out of the room whether or not it does.
+   */
   emitPlayerRemoved(roomId: string, userId: string): void {
     try {
       this.server.to(roomId).emit('playerRemoved', { roomId, userId });
+      this.server.in(socketsOf(userId)).socketsLeave(roomId);
     } catch (err) {
       this.logger.error(
         `emitPlayerRemoved failed for room ${roomId}`,
@@ -523,8 +532,8 @@ export class RoomsGateway
   }
 
   /**
-   * A message reaches the room the sender is already in: `joinRoom` refuses
-   * anyone who is not a member, so socket.io's own rooms are the check.
+   * A message reaches the room the sender is already in. The seat is checked
+   * as well as the socket, which outlives it when they leave from another tab.
    */
   @SubscribeMessage('sendMessage')
   async handleSendMessage(
@@ -538,6 +547,9 @@ export class RoomsGateway
 
     const channel = payload.roomId;
     if (!channel || !client.rooms.has(channel)) {
+      return;
+    }
+    if (!(await this.roomRepository.findPlayerInRoom(channel, userId))) {
       return;
     }
 
