@@ -9,6 +9,7 @@ import { useEnsureSession } from '@/hooks/auth/useEnsureSession';
 import { useLobby } from '@/hooks/multiplayer/useLobby';
 import { useJoinOpenRoom } from '@/hooks/multiplayer/useJoinOpenRoom';
 import { useCreateAndEnterRoom } from '@/hooks/multiplayer/useCreateAndEnterRoom';
+import { JoinWithCode } from '@/components/multiplayer/JoinWithCode';
 import { OpenRoomsList } from '@/components/multiplayer/OpenRoomsList';
 
 export default function BrowseRoomsPage() {
@@ -59,6 +60,10 @@ export default function BrowseRoomsPage() {
           Pick one and you are in. Everything here is open to anyone, and the
           list updates itself as rooms fill and empty.
         </p>
+
+        <div className="mt-6">
+          <JoinWithCode />
+        </div>
 
         {(joinOpenRoom.isError || createRoom.error) && (
           <p

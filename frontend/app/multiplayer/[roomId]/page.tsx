@@ -12,6 +12,7 @@ import { CHAT_ENABLED } from '@/lib/chat-socket';
 import { useRoom } from '@/hooks/multiplayer/useRoom';
 import { useStartRoom } from '@/hooks/multiplayer/useStartRoom';
 import { useKickPlayer } from '@/hooks/multiplayer/useKickPlayer';
+import { sharesNatively, shareResult } from '@/lib/share';
 import { RoomSettings } from '@/components/multiplayer/RoomSettings';
 import { RoomNameEditor } from '@/components/multiplayer/RoomNameEditor';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -23,6 +24,7 @@ import {
   LogOut,
   Music,
   Play,
+  Share2,
   Users,
   Wifi,
 } from 'lucide-react';
@@ -121,13 +123,13 @@ export default function RoomLobbyPage() {
     }
   }, [isStarting, roomId, router]);
 
-  async function handleCopyLink() {
-    try {
-      await navigator.clipboard.writeText(inviteUrl);
+  async function handleInvite() {
+    const outcome = await shareResult(inviteUrl);
+    if (outcome === 'copied') {
       setCopied(true);
       toast.success('Invite link copied');
       setTimeout(() => setCopied(false), 2000);
-    } catch {
+    } else if (outcome === 'failed') {
       toast.error('Failed to copy');
     }
   }
@@ -286,15 +288,21 @@ export default function RoomLobbyPage() {
               <motion.button
                 whileHover={{ scale: 1.05 }}
                 whileTap={{ scale: 0.95 }}
-                onClick={handleCopyLink}
+                onClick={handleInvite}
                 className="flex items-center gap-2 rounded-xl border border-fg/10 bg-fg/5 px-4 py-2.5 text-sm text-fg/80 hover:bg-fg/10 transition-colors"
               >
                 {copied ? (
                   <Check className="h-4 w-4 text-spotify-green" />
+                ) : sharesNatively() ? (
+                  <Share2 className="h-4 w-4" />
                 ) : (
                   <Copy className="h-4 w-4" />
                 )}
-                {copied ? 'Copied!' : 'Copy Link'}
+                {copied
+                  ? 'Copied!'
+                  : sharesNatively()
+                    ? 'Share link'
+                    : 'Copy Link'}
               </motion.button>
             </div>
           </motion.div>

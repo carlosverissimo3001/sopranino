@@ -7,25 +7,11 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { X, ArrowRight, Users, Loader2 } from 'lucide-react';
 import Link from 'next/link';
 import { useJoinRoom } from '@/hooks/multiplayer/useJoinRoom';
+import { INVITE_CODE_LENGTH, inviteCodeFrom } from '@/lib/invite-code';
 
 interface JoinRoomModalProps {
   open: boolean;
   onClose: () => void;
-}
-
-/** Pasting the whole invite link should work as well as typing the code. */
-function extractCodeFromInput(value: string): string {
-  const trimmed = value.trim();
-  if (!trimmed) return '';
-
-  const joinPathPattern = /(?:^|\/+)multiplayer\/join\/([^/?#\s]+)/i;
-  const pathMatch = trimmed.match(joinPathPattern);
-  const candidate = pathMatch?.[1] ?? trimmed;
-
-  return candidate
-    .replace(/[^a-zA-Z0-9]/g, '')
-    .toUpperCase()
-    .slice(0, 8);
 }
 
 /** Own component so a keystroke re-renders this, not the animated shell. */
@@ -54,10 +40,9 @@ function JoinRoomForm({ onClose }: { onClose: () => void }) {
           id="room-code-input"
           type="text"
           value={code}
-          onChange={(e) => setCode(extractCodeFromInput(e.target.value))}
+          onChange={(e) => setCode(inviteCodeFrom(e.target.value))}
           onKeyDown={(e) => e.key === 'Enter' && handleSubmit()}
           placeholder="CODE123"
-          maxLength={8}
           autoFocus
           autoComplete="off"
           spellCheck="false"
@@ -90,7 +75,7 @@ function JoinRoomForm({ onClose }: { onClose: () => void }) {
 
       <button
         onClick={handleSubmit}
-        disabled={code.length !== 8 || joinRoom.isPending}
+        disabled={code.length !== INVITE_CODE_LENGTH || joinRoom.isPending}
         className="group w-full flex items-center justify-center gap-2 rounded-2xl bg-spotify-green px-6 py-5 text-base font-black text-black hover:bg-spotify-green/90 active:scale-[0.98] disabled:opacity-20 disabled:pointer-events-none transition-[background-color,transform,opacity] shadow-[0_8px_20px_rgba(30,215,96,0.2)]"
       >
         {joinRoom.isPending ? (
