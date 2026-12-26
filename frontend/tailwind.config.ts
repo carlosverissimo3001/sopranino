@@ -134,9 +134,14 @@ const config: Config = {
           '0%': { transform: 'translateX(-100%)' },
           '100%': { transform: 'translateX(200%)' },
         },
+        'recap-drift': {
+          from: { transform: 'translateX(-4%)' },
+          to: { transform: 'translateX(4%)' },
+        },
       },
       animation: {
         shimmer: 'shimmer 2s ease-in-out infinite',
+        'recap-drift': 'recap-drift 14s ease-in-out infinite',
       },
     },
   },

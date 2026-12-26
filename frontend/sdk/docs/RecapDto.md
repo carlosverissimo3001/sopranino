@@ -13,6 +13,9 @@ Name | Type
 `songsNamed` | number
 `firstTryWins` | number
 `topArtists` | [Array&lt;RecapArtistDto&gt;](RecapArtistDto.md)
+`covers` | Array&lt;string&gt;
+`firstTrySongs` | [Array&lt;RecapSongDto&gt;](RecapSongDto.md)
+`decadeCovers` | Array&lt;string&gt;
 `topDecade` | number
 `bestDailyStreak` | number
 `bestSpeedRun` | number
@@ -32,6 +35,9 @@ const example = {
   "songsNamed": null,
   "firstTryWins": null,
   "topArtists": null,
+  "covers": null,
+  "firstTrySongs": null,
+  "decadeCovers": null,
   "topDecade": 1980,
   "bestDailyStreak": null,
   "bestSpeedRun": null,

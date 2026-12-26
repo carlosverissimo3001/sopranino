@@ -77,14 +77,70 @@ export class RecapRepository {
     userId: string,
     year: number,
     limit: number,
-  ): Promise<{ name: string; songsNamed: number }[]> {
-    return this.prisma.$queryRaw`
-      SELECT t.artist_name AS "name", COUNT(*)::int AS "songsNamed"
+  ): Promise<{ name: string; songsNamed: number; imageUrl?: string }[]> {
+    const rows = await this.prisma.$queryRaw<
+      { name: string; songsNamed: number; imageUrl: string | null }[]
+    >`
+      SELECT t.artist_name AS "name", COUNT(*)::int AS "songsNamed",
+        COALESCE(
+          (SELECT g.image_url FROM track_groups g
+            WHERE g.type = 'ARTIST' AND lower(g.name) = lower(t.artist_name)
+            LIMIT 1),
+          mode() WITHIN GROUP (ORDER BY t.album_image_url)
+        ) AS "imageUrl"
       FROM (${namedSongs(userId, year)}) AS named
       JOIN tracks t ON t.id = named.track_id
       GROUP BY t.artist_name
       ORDER BY COUNT(*) DESC, t.artist_name
       LIMIT ${limit}`;
+    return rows.map(({ imageUrl, ...row }) => ({
+      ...row,
+      imageUrl: imageUrl ?? undefined,
+    }));
+  }
+
+  /** One of each album, so ten songs off one record are one picture. */
+  async covers(
+    userId: string,
+    year: number,
+    limit: number,
+    decade?: number,
+  ): Promise<string[]> {
+    const fromDecade =
+      decade === undefined
+        ? Prisma.empty
+        : Prisma.sql`AND t.release_year >= ${decade} AND t.release_year < ${decade + 10}`;
+    const rows = await this.prisma.$queryRaw<{ url: string }[]>`
+      SELECT t.album_image_url AS "url"
+      FROM (${namedSongs(userId, year)}) AS named
+      JOIN tracks t ON t.id = named.track_id
+      WHERE t.album_image_url IS NOT NULL ${fromDecade}
+      GROUP BY 1
+      ORDER BY COUNT(*) DESC, 1
+      LIMIT ${limit}`;
+    return rows.map((row) => row.url);
+  }
+
+  async firstTrySongs(
+    userId: string,
+    year: number,
+    limit: number,
+  ): Promise<{ name: string; artistName: string; imageUrl?: string }[]> {
+    const rows = await this.prisma.$queryRaw<
+      { name: string; artistName: string; imageUrl: string | null }[]
+    >`
+      SELECT t.name, t.artist_name AS "artistName",
+        t.album_image_url AS "imageUrl"
+      FROM game_sessions s JOIN tracks t ON t.id = s.track_id
+      WHERE s.user_id = ${userId} AND s.status = 'WON' AND s.current_round = 1
+        AND ${inYear(Prisma.sql`s.created_at`, year)}
+      GROUP BY t.id
+      ORDER BY MAX(s.created_at) DESC
+      LIMIT ${limit}`;
+    return rows.map(({ imageUrl, ...row }) => ({
+      ...row,
+      imageUrl: imageUrl ?? undefined,
+    }));
   }
 
   async topDecade(userId: string, year: number): Promise<number | undefined> {

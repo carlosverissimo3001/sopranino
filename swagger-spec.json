@@ -6051,11 +6051,35 @@
             "type": "number",
             "description": "Songs of theirs the player named",
             "example": 9
+          },
+          "imageUrl": {
+            "type": "string",
+            "description": "Their picture where a set has one, else a cover of theirs"
           }
         },
         "required": [
           "name",
           "songsNamed"
+        ]
+      },
+      "RecapSongDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Killer Queen"
+          },
+          "artistName": {
+            "type": "string",
+            "example": "Queen"
+          },
+          "imageUrl": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "artistName"
         ]
       },
       "RecapDto": {
@@ -6089,6 +6113,27 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/RecapArtistDto"
+            }
+          },
+          "covers": {
+            "description": "Covers of the songs they named, most named first",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "firstTrySongs": {
+            "description": "The latest songs won on the first guess, at 0.1 seconds",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecapSongDto"
+            }
+          },
+          "decadeCovers": {
+            "description": "Covers of the songs they named from the top decade",
+            "type": "array",
+            "items": {
+              "type": "string"
             }
           },
           "topDecade": {

@@ -31,6 +31,12 @@ export interface RecapArtistDto {
      * @memberof RecapArtistDto
      */
     songsNamed: number;
+    /**
+     * Their picture where a set has one, else a cover of theirs
+     * @type {string}
+     * @memberof RecapArtistDto
+     */
+    imageUrl?: string;
 }
 
 /**
@@ -54,6 +60,7 @@ export function RecapArtistDtoFromJSONTyped(json: any, ignoreDiscriminator: bool
         
         'name': json['name'],
         'songsNamed': json['songsNamed'],
+        'imageUrl': json['imageUrl'] == null ? undefined : json['imageUrl'],
     };
 }
 
@@ -70,6 +77,7 @@ export function RecapArtistDtoToJSONTyped(value?: RecapArtistDto | null, ignoreD
         
         'name': value['name'],
         'songsNamed': value['songsNamed'],
+        'imageUrl': value['imageUrl'],
     };
 }
 

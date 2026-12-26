@@ -2,10 +2,35 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ImageResponse } from 'next/og';
 import { cookies } from 'next/headers';
+import { coverAt, fill } from '@/lib/cover-size';
 import { recapFacts, songs } from '@/lib/recap';
 import type { RecapDto } from '@/sdk';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+
+/** Five across and four down, behind the top half. */
+const WALL = 20;
+
+const PICTURE_WAIT_MS = 4000;
+
+/**
+ * A cover as data, or nothing. Fetched here because one that fails inside the
+ * drawing takes the whole picture down with it.
+ */
+async function picture(url: string): Promise<string | undefined> {
+  try {
+    const response = await fetch(url, {
+      signal: AbortSignal.timeout(PICTURE_WAIT_MS),
+    });
+    const type = response.headers.get('content-type') ?? '';
+    // The drawing reads these two and no other.
+    if (!response.ok || !/image\/(jpeg|png)/.test(type)) return undefined;
+    const bytes = Buffer.from(await response.arrayBuffer());
+    return `data:${type};base64,${bytes.toString('base64')}`;
+  } catch {
+    return undefined;
+  }
+}
 
 /**
  * The player's own year as a picture, in the shape of a phone story. Drawn
@@ -34,53 +59,145 @@ export async function GET() {
     join(process.cwd(), 'assets/fonts/quicksand-700.woff'),
   );
 
+  const [wall, artists] = await Promise.all([
+    Promise.all(
+      (recap.covers ?? [])
+        .slice(0, WALL)
+        .map((url) => picture(coverAt(url, 250))),
+    ),
+    Promise.all(
+      recap.topArtists.slice(0, 3).map(async (artist) => ({
+        ...artist,
+        picture:
+          artist.imageUrl && (await picture(coverAt(artist.imageUrl, 250))),
+      })),
+    ),
+  ]);
+  const tiles = fill(
+    wall.filter((cover) => cover !== undefined),
+    WALL,
+  );
+  // The one that says most about the player; the rest is on the page.
+  const [fact] = recapFacts(recap);
+
   return new ImageResponse(
     <div
       style={{
         width: '100%',
         height: '100%',
         display: 'flex',
-        flexDirection: 'column',
-        padding: '120px 90px',
-        background: '#121212',
+        position: 'relative',
+        background: '#000000',
         color: 'white',
         fontFamily: 'Quicksand',
       }}
     >
-      <div style={{ fontSize: 52, display: 'flex' }}>My {recap.year}</div>
+      <div
+        style={{
+          position: 'absolute',
+          top: -180,
+          left: -200,
+          width: 1480,
+          display: 'flex',
+          flexWrap: 'wrap',
+          transform: 'rotate(-10deg)',
+        }}
+      >
+        {tiles.map((cover, i) => (
+          <img
+            key={i}
+            src={cover}
+            width={284}
+            height={284}
+            style={{ borderRadius: 18, margin: 6 }}
+          />
+        ))}
+      </div>
+      <div
+        style={{
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          width: 1080,
+          height: 1920,
+          display: 'flex',
+          background:
+            'linear-gradient(to bottom, rgba(0,0,0,0) 0%, rgba(0,0,0,0.1) 25%, rgba(0,0,0,0.85) 42%, rgba(0,0,0,1) 54%)',
+        }}
+      />
 
       <div
         style={{
+          position: 'absolute',
+          left: 80,
+          right: 80,
+          bottom: 100,
           display: 'flex',
           flexDirection: 'column',
-          marginTop: 60,
-          fontSize: 132,
-          lineHeight: 1.05,
-          letterSpacing: '-0.03em',
         }}
       >
-        <span>I named</span>
-        <span style={{ color: '#1DB954' }}>{songs(recap.songsNamed)}</span>
-      </div>
-
-      {recap.topArtists.length > 0 && (
+        <div style={{ fontSize: 50, display: 'flex' }}>My {recap.year}</div>
         <div
-          style={{ display: 'flex', flexDirection: 'column', marginTop: 90 }}
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            fontSize: 148,
+            lineHeight: 1,
+            letterSpacing: '-0.04em',
+            marginTop: 6,
+          }}
         >
-          {recap.topArtists.map((artist) => (
+          <span>I named</span>
+          <span style={{ color: '#1ED760' }}>{songs(recap.songsNamed)}</span>
+        </div>
+        {fact && (
+          <div
+            style={{
+              display: 'flex',
+              fontSize: 42,
+              marginTop: 26,
+              color: '#d0d0d0',
+            }}
+          >
+            {`${fact.value} ${fact.label}`}
+          </div>
+        )}
+
+        <div
+          style={{ display: 'flex', flexDirection: 'column', marginTop: 50 }}
+        >
+          {artists.map((artist) => (
             <div
               key={artist.name}
               style={{
                 display: 'flex',
-                justifyContent: 'space-between',
+                alignItems: 'center',
+                marginBottom: 20,
                 fontSize: 48,
-                marginBottom: 22,
               }}
             >
+              {artist.picture ? (
+                <img
+                  src={artist.picture}
+                  width={104}
+                  height={104}
+                  style={{ borderRadius: 14 }}
+                />
+              ) : (
+                <div
+                  style={{
+                    width: 104,
+                    height: 104,
+                    borderRadius: 14,
+                    background: '#1ED760',
+                  }}
+                />
+              )}
               <span
                 style={{
                   display: 'block',
-                  width: 740,
+                  width: 660,
+                  marginLeft: 32,
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
                   whiteSpace: 'nowrap',
@@ -88,62 +205,28 @@ export async function GET() {
               >
                 {artist.name}
               </span>
-              <span style={{ color: '#1DB954' }}>{artist.songsNamed}</span>
+              <span style={{ marginLeft: 'auto', color: '#1ED760' }}>
+                {artist.songsNamed}
+              </span>
             </div>
           ))}
         </div>
-      )}
 
-      <div
-        style={{
-          display: 'flex',
-          flexDirection: 'column',
-          marginTop: 60,
-          borderTop: '2px solid #333333',
-          paddingTop: 50,
-        }}
-      >
-        {recapFacts(recap).map((fact) => (
-          <div
-            key={fact.label}
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'baseline',
-              marginBottom: 26,
-            }}
-          >
-            <span style={{ fontSize: 38, color: '#b3b3b3' }}>{fact.label}</span>
-            <span style={{ fontSize: 54 }}>{fact.value}</span>
-          </div>
-        ))}
-      </div>
-
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 24,
-          marginTop: 'auto',
-          fontSize: 44,
-        }}
-      >
         <div
           style={{
-            width: 72,
-            height: 72,
-            borderRadius: 20,
-            background: '#1DB954',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
+            marginTop: 34,
+            height: 120,
+            borderRadius: 60,
+            background: '#1ED760',
+            color: '#000000',
+            fontSize: 48,
           }}
         >
-          <svg width="42" height="42" viewBox="0 0 24 24">
-            <path d="M13 2L3 14h8l-1 8 10-12h-8l1-8z" fill="#000000" />
-          </svg>
+          Beat me at sopranino.app
         </div>
-        sopranino.app
       </div>
     </div>,
     {
