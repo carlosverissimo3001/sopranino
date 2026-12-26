@@ -1,15 +1,24 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { GameStatus } from '@prisma/client';
+import { GameMode, GameStatus } from '@prisma/client';
 import { PrismaService } from '@prisma/prisma.service';
 import { Transactional } from '@transaction/transactional.decorator';
 import { MAX_FREEZES } from '../../consts';
+import {
+  distributionIndex,
+  tallyDaily,
+} from '../../game/utils/stats-recompute';
+import { UserPreferencesRepository } from '../../user-preferences/repositories/user-preferences.repository';
+import { isTimezone } from '../../user-preferences/utils/timezone';
 
 // Note(Charly): A lot of raw prisma calls in a non-repo file
 // not ideal, we should be injecting gameSessionRepo, gauntletRepo...
 
 @Injectable()
 export class AccountMergeService {
-  constructor(private readonly prismaService: PrismaService) {}
+  constructor(
+    private readonly prismaService: PrismaService,
+    private readonly userPreferencesRepository: UserPreferencesRepository,
+  ) {}
 
   /**
    * Folds `sourceUserId` into `survivorUserId` and deletes the source. Nothing
@@ -32,7 +41,7 @@ export class AccountMergeService {
       throw new BadRequestException('Cannot merge away an account');
     }
 
-    await this.mergeStats(sourceUserId, survivorUserId);
+    const merged = await this.mergeStats(sourceUserId, survivorUserId);
     await this.releaseSharedRounds(sourceUserId, survivorUserId);
     await this.mergeRoomPlayers(sourceUserId, survivorUserId);
     await this.releaseSharedDailies(sourceUserId, survivorUserId);
@@ -58,6 +67,11 @@ export class AccountMergeService {
       where: { userId: sourceUserId },
       data: { userId: survivorUserId },
     });
+
+    // Last, as it reads the games, the dates and the freezes moved above.
+    if (merged.includes(GameMode.DAILY)) {
+      await this.rebuildDailyStreak(survivorUserId);
+    }
 
     // Freezes are earned by playing, by anyone, so they come along, but at most
     // one for each question the survivor has not had. A question earns one
@@ -167,10 +181,12 @@ export class AccountMergeService {
     // The rest go with the source row, by cascade.
   }
 
+  /** The modes both had played, whose rows are now one. */
   private async mergeStats(
     sourceUserId: string,
     survivorUserId: string,
-  ): Promise<void> {
+  ): Promise<GameMode[]> {
+    const merged: GameMode[] = [];
     const rows = await this.prismaService.stats.findMany({
       where: { userId: { in: [sourceUserId, survivorUserId] } },
     });
@@ -203,11 +219,76 @@ export class AccountMergeService {
           lastWinDate: laterOf(into.lastWinDate, from.lastWinDate),
         },
       });
+      merged.push(from.mode);
     }
 
     // Stats do not cascade, so the source's rows must go before the row does.
     await this.prismaService.stats.deleteMany({
       where: { userId: sourceUserId },
+    });
+    return merged;
+  }
+
+  /**
+   * A streak and the day it was last won only mean something together, and
+   * neither row knows about the other's days: a dead streak would borrow the
+   * other's win, and two that meet would count as one of them. So it is
+   * counted again over the games of both. Only a game that holds its date
+   * counts, or losing a daily and winning it again as a guest would undo the
+   * loss.
+   */
+  private async rebuildDailyStreak(survivorUserId: string): Promise<void> {
+    const [games, freezes, stats, { timezone }] = await Promise.all([
+      this.prismaService.gameSession.findMany({
+        where: {
+          userId: survivorUserId,
+          mode: GameMode.DAILY,
+          dailyDate: { not: null },
+          status: { in: [GameStatus.WON, GameStatus.LOST] },
+          completedAt: { not: null },
+        },
+        orderBy: { completedAt: 'asc' },
+        select: {
+          status: true,
+          currentRound: true,
+          completedAt: true,
+          dailyDate: true,
+        },
+      }),
+      this.prismaService.streakFreezeUsage.findMany({
+        where: { userId: survivorUserId },
+        select: { coveredFrom: true, coveredTo: true },
+      }),
+      this.prismaService.stats.findUniqueOrThrow({
+        where: {
+          userId_mode: { userId: survivorUserId, mode: GameMode.DAILY },
+        },
+      }),
+      this.userPreferencesRepository.findByUserId(survivorUserId),
+    ]);
+
+    const tally = tallyDaily(
+      games.map((game) => {
+        const won = game.status === GameStatus.WON;
+        return {
+          won,
+          lastGameRound: distributionIndex(won, game.currentRound),
+          completedAt: game.completedAt!,
+          dailyDate: game.dailyDate,
+        };
+      }),
+      freezes,
+      isTimezone(timezone) ? timezone : 'UTC',
+    );
+
+    await this.prismaService.stats.update({
+      where: { userId_mode: { userId: survivorUserId, mode: GameMode.DAILY } },
+      data: {
+        currentStreak: tally.current,
+        lastWinDate: tally.lastWinDate,
+        // Never down: a record can be older than the games that are left.
+        bestStreak: Math.max(stats.bestStreak, tally.best),
+      },
     });
   }
 
