@@ -314,7 +314,7 @@ model MultiplayerRoom {
   host       User   @relation("hostedRooms", fields: [hostId], references: [id], onDelete: Cascade)
 
   name        String
-  findable    Boolean     @default(true)
+  findable    Boolean     @default(false)
   roundCount  Int         @map("round_count")
   maxPlayers  Int         @default(20) @map("max_players")
   chatEnabled Boolean     @default(true) @map("chat_enabled")

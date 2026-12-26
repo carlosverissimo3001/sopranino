@@ -27,7 +27,7 @@ export class CreateRoomControllerDto {
   @ApiPropertyOptional({
     description:
       'Whether the room is listed for anyone to find. Off makes it reachable only by its invite code.',
-    default: true,
+    default: false,
   })
   @IsNotNullableOptional()
   @Transform(({ value }) => toBoolean(value))

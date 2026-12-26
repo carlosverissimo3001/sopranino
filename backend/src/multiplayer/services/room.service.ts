@@ -97,7 +97,7 @@ export class RoomService {
       inviteCode,
       roundCount: dto.roundCount,
       name: generateName(),
-      findable: dto.findable ?? true,
+      findable: dto.findable ?? false,
       maxPlayers: dto.maxPlayers ?? ROOM_DEFAULT_PLAYERS,
     });
     this.roomsGateway.lobbyChanged();
