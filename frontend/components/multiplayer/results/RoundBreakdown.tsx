@@ -1,7 +1,7 @@
-import Image from 'next/image';
+import { CoverImage } from '@/components/ui/CoverImage';
 import { memo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ChevronDown, Check, X } from 'lucide-react';
+import { ChevronDown, Check, Music, X } from 'lucide-react';
 import type { ScoreboardRoundDto } from '@/sdk';
 
 interface RoundBreakdownProps {
@@ -45,15 +45,17 @@ function RoundBreakdownBase({ rounds }: RoundBreakdownProps) {
                   {round.roundIndex + 1}
                 </span>
 
-                {round.albumImageUrl && (
-                  <Image
-                    src={round.albumImageUrl}
-                    alt={round.trackName || 'Track'}
-                    width={40}
-                    height={40}
-                    className="h-10 w-10 shrink-0 rounded-lg object-cover shadow-md"
-                  />
-                )}
+                <CoverImage
+                  src={round.albumImageUrl}
+                  width={40}
+                  height={40}
+                  className="h-10 w-10 shrink-0 rounded-lg object-cover shadow-md"
+                  fallback={
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-fg/10">
+                      <Music className="h-4 w-4 text-fg/30" />
+                    </span>
+                  }
+                />
 
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold text-fg">

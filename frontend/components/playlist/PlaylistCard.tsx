@@ -1,7 +1,7 @@
 'use client';
 
 import { memo } from 'react';
-import Image from 'next/image';
+import { CoverImage } from '@/components/ui/CoverImage';
 import Link from 'next/link';
 import { CARD_SHADOW } from '@/lib/styles';
 import { spotifySetPath } from '@/lib/set-routes';
@@ -28,13 +28,15 @@ function PlaylistCardComponent({ playlist, source }: PlaylistCardProps) {
       >
         <div className="flex flex-col relative z-10 h-full">
           <div className="relative aspect-square w-full rounded-lg sm:rounded-xl overflow-hidden mb-3 sm:mb-5 shadow-2xl">
-            {imageUrl ? (
-              <Image src={imageUrl} alt="" fill />
-            ) : (
-              <div className="dark w-full h-full bg-zinc-800 flex items-center justify-center">
-                <ListMusic className="text-fg/10 w-12 h-12" />
-              </div>
-            )}
+            <CoverImage
+              src={imageUrl}
+              fill
+              fallback={
+                <div className="dark w-full h-full bg-zinc-800 flex items-center justify-center">
+                  <ListMusic className="text-fg/10 w-12 h-12" />
+                </div>
+              }
+            />
 
             {isLikedSongs && (
               <div className="absolute top-2 right-2 z-20 bg-black/60 backdrop-blur-sm rounded-full p-1.5 border border-fg/10">
