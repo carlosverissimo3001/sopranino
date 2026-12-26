@@ -56,7 +56,8 @@ export function AskForASet({ variant = 'inline' }: AskForASetProps) {
     >
       <label className="min-w-0 flex-1">
         <span className="sr-only">Artist name</span>
-        {/* Beats the global 16px input rule. */}
+        {/* Smaller than the global 16px only under a mouse: on a phone, iOS
+            zooms the page into any field under 16px. */}
         <input
           type="text"
           value={name}
@@ -71,7 +72,9 @@ export function AskForASet({ variant = 'inline' }: AskForASetProps) {
           autoFocus
           placeholder="Which artist?"
           className={`block w-full min-w-0 rounded-full border border-fg/10 bg-fg/5 text-fg placeholder:text-fg/30 focus:border-spotify-green/40 focus:outline-none ${
-            card ? 'px-4 py-2.5 !text-sm' : 'px-3 py-1.5 !text-[10px]'
+            card
+              ? 'px-4 py-2.5 [@media(pointer:fine)]:!text-sm'
+              : 'px-3 py-1.5 [@media(pointer:fine)]:!text-[10px]'
           }`}
         />
       </label>

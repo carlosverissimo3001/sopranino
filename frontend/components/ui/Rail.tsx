@@ -113,7 +113,7 @@ export function Rail({
       <div
         {...(overflows ? rail.scrub : {})}
         aria-hidden={!overflows}
-        className={`group/bar mt-1 touch-none py-2 transition-opacity duration-300 ${
+        className={`group/bar mt-1 touch-pinch-zoom py-2 transition-opacity duration-300 ${
           overflows
             ? `cursor-grab active:cursor-grabbing ${moving || dragging ? 'opacity-100' : 'opacity-0'} group-hover/rail:opacity-100`
             : 'pointer-events-none opacity-0'
