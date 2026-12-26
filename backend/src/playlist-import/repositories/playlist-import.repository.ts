@@ -143,6 +143,34 @@ export class PlaylistImportRepository {
     });
   }
 
+  /** Marks the set as being read, for one caller; false for any other. */
+  async claimRead(
+    trackGroupId: string,
+    before: { refreshedBefore: Date; startedBefore: Date },
+  ): Promise<boolean> {
+    const { count } = await this.prisma.playlistImport.updateMany({
+      where: {
+        trackGroupId,
+        AND: [
+          {
+            OR: [
+              { refreshedAt: null },
+              { refreshedAt: { lt: before.refreshedBefore } },
+            ],
+          },
+          {
+            OR: [
+              { refreshingSince: null },
+              { refreshingSince: { lt: before.startedBefore } },
+            ],
+          },
+        ],
+      },
+      data: { refreshingSince: new Date() },
+    });
+    return count > 0;
+  }
+
   async markFresh(trackGroupId: string): Promise<void> {
     await this.prisma.playlistImport.update({
       where: { trackGroupId },

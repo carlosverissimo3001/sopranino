@@ -46,6 +46,7 @@ const group = (overrides: Record<string, unknown> = {}) => ({
     externalId: '42',
     checksum: null as string | null,
     refreshedAt: null as Date | null,
+    refreshingSince: new Date() as Date | null,
     staleSince: null as Date | null,
     createdAt: new Date(),
   },
@@ -68,6 +69,7 @@ describe('PlaylistImportService', () => {
     markFresh: jest.fn(),
     markStale: jest.fn(),
     markRefreshing: jest.fn(),
+    claimRead: jest.fn(),
     findMembership: jest.fn(),
   };
   const deezer = {
@@ -102,6 +104,7 @@ describe('PlaylistImportService', () => {
     queue.getWaitingCount.mockResolvedValue(0);
     quota.claimDay.mockResolvedValue(null);
     quota.claimRefresh.mockResolvedValue(null);
+    repository.claimRead.mockResolvedValue(true);
 
     const module = await Test.createTestingModule({
       providers: [
@@ -303,27 +306,69 @@ describe('PlaylistImportService', () => {
     });
   });
 
-  describe('listing', () => {
-    it('queues a refresh only for sets past the hour', async () => {
-      const old = new Date(Date.now() - 2 * 60 * 60 * 1000);
-      const recent = new Date();
-      repository.listForUser.mockResolvedValue([
-        group({ id: 'old', import: { ...group().import, refreshedAt: old } }),
-        group({
-          id: 'new',
-          import: { ...group().import, refreshedAt: recent },
-        }),
-        group({ id: 'pending' }),
-      ]);
+  describe('reading again', () => {
+    const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000);
+    const dated = (refreshedAt: Date | null, refreshingSince: Date | null) =>
+      group({ import: { ...group().import, refreshedAt, refreshingSince } });
 
-      await service.list('session-1');
+    const ways: [
+      string,
+      (set: ReturnType<typeof group>) => Promise<unknown>,
+    ][] = [
+      [
+        'the list is read',
+        (set) => {
+          repository.listForUser.mockResolvedValue([set]);
+          return service.list('session-1');
+        },
+      ],
+      [
+        'someone joins',
+        (set) => {
+          repository.findByExternal.mockResolvedValue(set);
+          return service.import('session-1', {
+            source: PlaylistSource.DEEZER,
+            link: LINK,
+          });
+        },
+      ],
+    ];
 
-      expect(queue.add).toHaveBeenCalledTimes(1);
-      expect(queue.add).toHaveBeenCalledWith(
-        expect.any(String),
-        { trackGroupId: 'old' },
-        expect.anything(),
-      );
+    describe.each(ways)('when %s', (_, look) => {
+      it.each([
+        ['a set past the hour', ago(120), null],
+        ['a first read that never finished', null, ago(6)],
+        ['a first read that never started', null, null],
+        ['a later read that never finished', ago(120), ago(6)],
+      ])('queues %s', async (_case, refreshedAt, refreshingSince) => {
+        await look(dated(refreshedAt, refreshingSince));
+
+        expect(queue.add).toHaveBeenCalledTimes(1);
+        expect(queue.add).toHaveBeenCalledWith(
+          expect.any(String),
+          { trackGroupId: 'set-1' },
+          expect.objectContaining({ jobId: 'fill-set-1' }),
+        );
+      });
+
+      it.each([
+        ['a set read within the hour', ago(5), null],
+        ['a first read still going', null, ago(1)],
+        ['a later read still going', ago(120), ago(1)],
+      ])('leaves %s alone', async (_case, refreshedAt, refreshingSince) => {
+        await look(dated(refreshedAt, refreshingSince));
+
+        expect(repository.claimRead).not.toHaveBeenCalled();
+        expect(queue.add).not.toHaveBeenCalled();
+      });
+
+      it('queues nothing when somebody else claimed the read first', async () => {
+        repository.claimRead.mockResolvedValue(false);
+
+        await look(dated(null, ago(6)));
+
+        expect(queue.add).not.toHaveBeenCalled();
+      });
     });
   });
 

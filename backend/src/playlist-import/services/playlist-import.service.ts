@@ -90,6 +90,7 @@ export class PlaylistImportService {
     const existing = await this.repository.findByExternal(source, externalId);
     if (existing) {
       await this.repository.addMember(user.id, existing.id, origin);
+      await this.enqueueIfDue(existing);
       return this.toDto(existing, { origin });
     }
 
@@ -151,16 +152,7 @@ export class PlaylistImportService {
 
     // Refreshed when looked at rather than on a timer: a playlist nobody opens
     // costs nothing.
-    const cutoff = Date.now() - IMPORT_REFRESH_AFTER_MS;
-    await Promise.all(
-      groups
-        .filter(
-          (group) =>
-            group.import?.refreshedAt &&
-            group.import.refreshedAt.getTime() < cutoff,
-        )
-        .map((group) => this.enqueueFill(group.id)),
-    );
+    await Promise.all(groups.map((group) => this.enqueueIfDue(group)));
 
     return groups.map((group) =>
       this.toDto(group, {
@@ -284,8 +276,42 @@ export class PlaylistImportService {
     }
   }
 
+  /**
+   * Reads a set again when its last read is old, or when its first one never
+   * finished: that job is gone after its last attempt, and nothing else would
+   * ever fill the set. A read that keeps failing is tried again once per
+   * timeout, not once per look.
+   */
+  private async enqueueIfDue(group: ImportedGroup): Promise<void> {
+    const now = Date.now();
+    const refreshedBefore = new Date(now - IMPORT_REFRESH_AFTER_MS);
+    const startedBefore = new Date(now - IMPORT_READ_TIMEOUT_MS);
+
+    const { refreshedAt, refreshingSince } = group.import!;
+    if (
+      (refreshedAt && refreshedAt >= refreshedBefore) ||
+      (refreshingSince && refreshingSince >= startedBefore)
+    ) {
+      return;
+    }
+
+    // Everyone looking at the set saw the same dates; the claim lets one in.
+    if (
+      await this.repository.claimRead(group.id, {
+        refreshedBefore,
+        startedBefore,
+      })
+    ) {
+      await this.addFill(group.id);
+    }
+  }
+
   private async enqueueFill(trackGroupId: string): Promise<void> {
     await this.repository.markRefreshing(trackGroupId);
+    await this.addFill(trackGroupId);
+  }
+
+  private async addFill(trackGroupId: string): Promise<void> {
     // One job per set at a time; removed when done, or the id would block the
     // next refresh for as long as finished jobs are kept.
     await this.queue.add(
