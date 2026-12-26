@@ -58,7 +58,7 @@ export interface GauntletGuessResultDto {
      */
     actualTrack?: ActualTrackDto;
     /**
-     * Preview URL for the next track (if run continues)
+     * Where to fetch the next snippet, as in the run state (if run continues)
      * @type {string}
      * @memberof GauntletGuessResultDto
      */

@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { GauntletController } from './controllers/gauntlet.controller';
 import { GauntletService } from './services/gauntlet.service';
+import { GauntletClipService } from './services/gauntlet-clip.service';
 import { GauntletRunRepository } from './repositories/gauntlet-run.repository';
 import { AuthModule } from '../auth/auth.module';
 import { PlaylistModule } from '../playlist/playlist.module';
@@ -17,7 +18,7 @@ import { TrackModule } from '../track/track.module';
     TrackModule,
   ],
   controllers: [GauntletController],
-  providers: [GauntletService, GauntletRunRepository],
+  providers: [GauntletService, GauntletClipService, GauntletRunRepository],
   exports: [GauntletService],
 })
 export class GauntletModule {}

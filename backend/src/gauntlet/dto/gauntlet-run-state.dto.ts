@@ -23,7 +23,8 @@ export class GauntletRunStateDto {
   difficulty: GauntletDifficulty;
 
   @ApiProperty({
-    description: 'Preview URL for the current track',
+    description:
+      'Where to fetch the snippet to guess, cut to its length. Says nothing of which track it is, and works only for this player while this round lasts.',
   })
   previewUrl: string;
 

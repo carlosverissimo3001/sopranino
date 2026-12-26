@@ -22,3 +22,13 @@ export const GAUNTLET_MAX_SAMPLING_BATCHES = 5;
 
 /** Max candidates to try for a preview URL within a single batch */
 export const GAUNTLET_MAX_PREVIEW_ATTEMPTS = 15;
+
+/** Where previews are served from: Deezer, iTunes, and Spotify's old ones. */
+export const GAUNTLET_PREVIEW_HOSTS = [
+  '.dzcdn.net',
+  '.itunes.apple.com',
+  '.scdn.co',
+];
+export const GAUNTLET_CLIP_FETCH_TIMEOUT_MS = 5000;
+export const GAUNTLET_CLIP_PREFIX = 'gauntlet-clip:';
+export const GAUNTLET_CLIP_TTL_SECONDS = 10 * 60;

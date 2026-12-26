@@ -18,6 +18,7 @@ import {
   transactionStorage,
 } from '@transaction/transaction.store';
 import { GauntletService } from './gauntlet.service';
+import { GauntletClipService } from './gauntlet-clip.service';
 import { GauntletRunRepository } from '../repositories/gauntlet-run.repository';
 import { AuthService } from '@auth/services/auth.service';
 import { PlaylistService } from '../../playlist/services/playlist.service';
@@ -69,6 +70,7 @@ describe('GauntletService.getLeaderboard', () => {
         { provide: PoolService, useValue: {} },
         { provide: TrackGroupService, useValue: {} },
         { provide: TrackService, useValue: {} },
+        { provide: GauntletClipService, useValue: {} },
         { provide: AppLoggerService, useValue: mockLogger },
       ],
     }).compile();
@@ -250,6 +252,7 @@ function run(overrides: Record<string, unknown> = {}) {
     source: GauntletSource.PLAYLIST,
     sourceId: PLAYLIST,
     trackIds: [],
+    roundToken: 'round-1',
     currentTrack: {
       id: 'track-1',
       name: 'Song',
@@ -280,6 +283,7 @@ describe('GauntletService and the source a run draws from', () => {
     findActiveRun: jest.fn(),
     findById: jest.fn(),
     setCurrentTrack: jest.fn(),
+    addRoundToken: jest.fn(),
     endRun: jest.fn(),
     quitIfPlaying: jest.fn(),
     claimCorrectAndEnd: jest.fn(),
@@ -311,9 +315,15 @@ describe('GauntletService and the source a run draws from', () => {
     resolvePreview: jest.fn(),
     findMany: jest.fn(),
   };
+  const clip = { contentType: 'audio/mpeg', audio: Buffer.from('clip') };
+  const clipService = { getClip: jest.fn() };
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    clipService.getClip.mockImplementation(
+      async (_id: string, _seconds: number, url: () => Promise<unknown>) =>
+        (await url()) ? clip : null,
+    );
     // @Transactional() reaches for the client the app sets at bootstrap.
     setBasePrismaClient({
       $transaction: (fn: (tx: unknown) => Promise<unknown>) => fn({}),
@@ -363,6 +373,7 @@ describe('GauntletService and the source a run draws from', () => {
         { provide: PoolService, useValue: poolService },
         { provide: TrackGroupService, useValue: trackGroupService },
         { provide: TrackService, useValue: trackService },
+        { provide: GauntletClipService, useValue: clipService },
         { provide: AppLoggerService, useValue: mockLogger },
       ],
     }).compile();
@@ -651,6 +662,7 @@ describe('GauntletService and the source a run draws from', () => {
     expect(repo.claimCorrect).toHaveBeenCalledWith(RUN_ID, expect.anything(), {
       trackId: 'pool-track-1',
       trackIds: ['track-1', 'pool-track-1'],
+      roundToken: expect.any(String),
     });
   });
 
@@ -666,6 +678,114 @@ describe('GauntletService and the source a run draws from', () => {
 
     expect(result.runOver).toBe(true);
     expect(playlistService.getPlaylistFirstTracks).not.toHaveBeenCalled();
+  });
+
+  describe('what a player is told of a song before they answer', () => {
+    const PREVIEW = 'https://cdnt-preview.dzcdn.net/secret.mp3';
+    const answer = {
+      id: 'track-1',
+      name: 'Secret Song',
+      artistName: 'Secret Artist',
+      allArtists: ['Secret Artist'],
+      albumImageUrl: 'https://example.test/secret.png',
+      previewUrl: PREVIEW,
+    };
+    const CLIP_URL = `/api/gauntlet/${RUN_ID}/rounds/round-1/clip`;
+
+    beforeEach(() => {
+      trackService.playableUrl.mockResolvedValue(PREVIEW);
+      trackService.resolvePreview.mockResolvedValue(PREVIEW);
+      trackService.getTrackWithPreview.mockResolvedValue(answer);
+      repo.setCurrentTrack.mockResolvedValue(run({ currentTrack: answer }));
+    });
+
+    it('starts a run with a link that does not say which song it is', async () => {
+      const state = await service.startRun(SESSION_ID, startDto());
+
+      expect(state.previewUrl).toBe(CLIP_URL);
+      expect(JSON.stringify(state)).not.toMatch(/secret|track-/i);
+    });
+
+    it('resumes, reads and moves on without naming the song either', async () => {
+      repo.findActiveRun.mockResolvedValue(run({ currentTrack: answer }));
+      repo.findById.mockResolvedValue(run({ currentTrack: answer }));
+      repo.claimCorrect.mockResolvedValue(
+        run({ score: 1, roundToken: 'round-2', currentTrack: answer }),
+      );
+
+      const resumed = await service.startRun(SESSION_ID, startDto());
+      const read = await service.getRunState(SESSION_ID, RUN_ID);
+      const { nextPreviewUrl } = await service.submitGuess(SESSION_ID, RUN_ID, {
+        trackId: 'track-1',
+      });
+
+      expect(JSON.stringify([resumed, read])).not.toMatch(/secret|track-/i);
+      expect(nextPreviewUrl).toBe(
+        `/api/gauntlet/${RUN_ID}/rounds/round-2/clip`,
+      );
+    });
+
+    it('gives every round a token of its own', async () => {
+      await service.startRun(SESSION_ID, startDto());
+      await service.startRun(SESSION_ID, startDto());
+
+      const [first, second] = repo.setCurrentTrack.mock.calls;
+      expect(first[2]).not.toBe(second[2]);
+    });
+
+    it('gives a run from before the tokens one when it is resumed', async () => {
+      repo.findActiveRun.mockResolvedValue(run({ roundToken: undefined }));
+      repo.addRoundToken.mockResolvedValue(run());
+
+      const state = await service.startRun(SESSION_ID, startDto());
+
+      expect(repo.addRoundToken).toHaveBeenCalledWith(
+        RUN_ID,
+        expect.any(String),
+      );
+      expect(state.previewUrl).toBe(CLIP_URL);
+    });
+
+    it('passes over a song whose clip cannot be cut', async () => {
+      const curated = { source: GauntletSource.CURATED, playlistId: undefined };
+      poolService.pickTrack
+        .mockResolvedValueOnce({ id: 'no-audio' })
+        .mockResolvedValueOnce({ id: 'plays' });
+      clipService.getClip.mockResolvedValueOnce(null);
+
+      await service.startRun(SESSION_ID, startDto(curated));
+
+      expect(repo.setCurrentTrack).toHaveBeenCalledWith(
+        RUN_ID,
+        'plays',
+        expect.any(String),
+      );
+    });
+
+    it('plays the clip to the player whose round it is, at its length', async () => {
+      repo.findById.mockResolvedValue(run({ currentTrack: answer }));
+
+      const played = await service.getRoundClip(SESSION_ID, RUN_ID, 'round-1');
+
+      expect(played).toBe(clip);
+      expect(clipService.getClip).toHaveBeenCalledWith(
+        'track-1',
+        4,
+        expect.any(Function),
+      );
+    });
+
+    it.each([
+      ['another player', { userId: 'somebody-else' }],
+      ['a round that is over', { roundToken: 'round-2' }],
+      ['a run that is over', { status: GauntletRunStatus.ENDED }],
+    ])('does not play the clip to %s', async (_who, overrides) => {
+      repo.findById.mockResolvedValue(run(overrides));
+
+      await expect(
+        service.getRoundClip(SESSION_ID, RUN_ID, 'round-1'),
+      ).rejects.toThrow(NotFoundException);
+    });
   });
 
   describe('the songs a finished run hands back', () => {

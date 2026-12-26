@@ -44,7 +44,7 @@ export interface GauntletRunStateDto {
      */
     difficulty: GauntletRunStateDtoDifficultyEnum;
     /**
-     * Preview URL for the current track
+     * Where to fetch the snippet to guess, cut to its length. Says nothing of which track it is, and works only for this player while this round lasts.
      * @type {string}
      * @memberof GauntletRunStateDto
      */

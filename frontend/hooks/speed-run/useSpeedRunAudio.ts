@@ -12,7 +12,7 @@ interface UseGauntletAudioOptions {
 
 /**
  * Audio hook for gauntlet mode. Adapts useGameAudio for single-snippet play with
- * auto-advance: after the first manual play, new tracks auto-play after ~900ms.
+ * auto-advance: after the first manual play, new tracks play once they load.
  */
 export function useGauntletAudio({
   previewUrl,
@@ -21,17 +21,20 @@ export function useGauntletAudio({
   runEnded,
 }: UseGauntletAudioOptions) {
   const hasPlayedOnceRef = useRef(false);
-  const prevPreviewUrlRef = useRef<string | null>(null);
+  const loadingUrlRef = useRef<string | null>(null);
+  const autoPlayedUrlRef = useRef<string | null>(null);
 
   // isGameOver=false: never trigger the "play full song" behavior from useGameAudio
   const audio = useGameAudio({
     previewUrl,
     isGameOver: false,
     snippetDuration,
+    // The clip is cut to the snippet, so there is nothing past it to look at.
+    maxSnippetDuration: snippetDuration,
     volume,
   });
 
-  const { playSnippet } = audio;
+  const { playSnippet, snippetStatus } = audio;
 
   // Wrap playSnippet to track that the user has manually played at least once
   const playSnippetWithTracking = useCallback(() => {
@@ -41,18 +44,19 @@ export function useGauntletAudio({
 
   // Auto-play when a new previewUrl arrives (correct guess → next track)
   useEffect(() => {
-    if (!previewUrl || previewUrl === prevPreviewUrlRef.current || runEnded)
+    if (!previewUrl || runEnded) return;
+    if (snippetStatus === 'decoding') {
+      loadingUrlRef.current = previewUrl;
       return;
-    prevPreviewUrlRef.current = previewUrl;
+    }
+    // For one render after the song changes, the status is still the last one's.
+    if (loadingUrlRef.current !== previewUrl) return;
+    if (autoPlayedUrlRef.current === previewUrl) return;
+    autoPlayedUrlRef.current = previewUrl;
 
     if (!hasPlayedOnceRef.current) return; // First track: wait for manual play
-
-    const timer = setTimeout(() => {
-      playSnippet();
-    }, 150);
-
-    return () => clearTimeout(timer);
-  }, [previewUrl, runEnded, playSnippet]);
+    playSnippet();
+  }, [previewUrl, runEnded, playSnippet, snippetStatus]);
 
   return {
     ...audio,

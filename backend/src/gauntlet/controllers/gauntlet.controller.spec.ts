@@ -31,6 +31,7 @@ describe('GauntletController guards', () => {
     'getPersonalBest',
     'getHistory',
     'getRunState',
+    'getRoundClip',
   ] as const)('still requires a session for %s', (handler) => {
     expect(guardsOn(handler)).toContain(SessionGuard);
   });

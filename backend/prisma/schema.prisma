@@ -234,6 +234,8 @@ model GauntletRun {
 
   currentTrackId String? @map("current_track_id")
   currentTrack   Track?  @relation(fields: [currentTrackId], references: [id])
+  /// Names the round to its player, who must not learn the track's id.
+  roundToken     String? @map("round_token")
 
   createdAt   DateTime  @default(now()) @map("created_at")
   completedAt DateTime? @map("completed_at")

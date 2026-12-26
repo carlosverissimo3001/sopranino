@@ -41,7 +41,8 @@ export class GauntletGuessResultDto {
   actualTrack?: ActualTrackDto;
 
   @ApiPropertyOptional({
-    description: 'Preview URL for the next track (if run continues)',
+    description:
+      'Where to fetch the next snippet, as in the run state (if run continues)',
     type: String,
   })
   nextPreviewUrl?: string;

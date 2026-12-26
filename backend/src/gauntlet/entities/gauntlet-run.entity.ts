@@ -67,6 +67,13 @@ export class GauntletRunEntity {
   })
   currentTrack?: TrackEntity;
 
+  @ApiPropertyOptional({
+    description:
+      'Names the current round to its player without naming the track. Null on rounds opened before tokens were.',
+    type: String,
+  })
+  roundToken?: string;
+
   @ApiProperty({ description: 'When the run was created' })
   createdAt: Date;
 

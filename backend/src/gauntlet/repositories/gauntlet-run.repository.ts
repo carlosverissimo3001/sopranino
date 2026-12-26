@@ -75,6 +75,7 @@ function fromPrisma(data: PrismaGauntletRunResult): GauntletRunEntity {
     sourceId: toUndefinedIfNull(data.sourceId),
     trackIds: data.trackIds,
     currentTrackId: toUndefinedIfNull(data.currentTrackId),
+    roundToken: toUndefinedIfNull(data.roundToken),
     currentTrack: data.currentTrack ? mapTrack(data.currentTrack) : undefined,
     createdAt: data.createdAt,
     completedAt: toUndefinedIfNull(data.completedAt),
@@ -95,6 +96,7 @@ function fromPrismaBasic(
     sourceId: toUndefinedIfNull(data.sourceId),
     trackIds: data.trackIds,
     currentTrackId: toUndefinedIfNull(data.currentTrackId),
+    roundToken: toUndefinedIfNull(data.roundToken),
     createdAt: data.createdAt,
     completedAt: toUndefinedIfNull(data.completedAt),
   };
@@ -166,17 +168,30 @@ export class GauntletRunRepository {
   async setCurrentTrack(
     runId: string,
     trackId: string,
-    trackIds: string[],
+    roundToken: string,
   ): Promise<GauntletRunEntity> {
     const run = await this.prisma.gauntletRun.update({
       where: { id: runId },
       data: {
         currentTrack: { connect: { id: trackId } },
-        trackIds,
+        trackIds: [trackId],
+        roundToken,
       },
       include: { currentTrack: true },
     });
     return fromPrisma(run);
+  }
+
+  /** For a round opened before rounds had tokens. One it already has stays. */
+  async addRoundToken(
+    runId: string,
+    roundToken: string,
+  ): Promise<GauntletRunEntity | null> {
+    await this.prisma.gauntletRun.updateMany({
+      where: { id: runId, roundToken: null },
+      data: { roundToken },
+    });
+    return this.findById(runId);
   }
 
   async endRun(
@@ -208,7 +223,7 @@ export class GauntletRunRepository {
   async claimCorrect(
     runId: string,
     expected: RunGuard,
-    next: { trackId: string; trackIds: string[] },
+    next: { trackId: string; trackIds: string[]; roundToken: string },
   ): Promise<GauntletRunEntity | null> {
     const { count } = await this.prisma.gauntletRun.updateMany({
       where: guardWhere(runId, expected),
@@ -216,6 +231,7 @@ export class GauntletRunRepository {
         score: { increment: 1 },
         currentTrackId: next.trackId,
         trackIds: next.trackIds,
+        roundToken: next.roundToken,
       },
     });
     return count === 1 ? this.findById(runId) : null;
