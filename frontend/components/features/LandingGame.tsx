@@ -28,6 +28,7 @@ export function LandingGame({
       <GamePage
         canSignIn={canSignIn}
         deferStart
+        syncUrl
         heading={gameInOneLine().map((sentence) => (
           <Fragment key={sentence}>
             <span className="inline-block">{sentence}</span>{' '}

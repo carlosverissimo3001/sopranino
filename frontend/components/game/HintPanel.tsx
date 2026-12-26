@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { HintDto, HintDtoTypeEnum as HintType } from '@/sdk';
 import { Music, Calendar, Users, Disc3, Lightbulb } from 'lucide-react';
@@ -19,6 +20,12 @@ interface HintPanelProps {
 }
 
 export function HintPanel({ hints, currentRound, known }: HintPanelProps) {
+  // The newest hint is at the front, so a row left scrolled goes back to it.
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    row.current?.scrollTo({ left: 0 });
+  }, [hints.length]);
+
   const proved = [
     known?.artist && { label: 'Artist', value: known.artist, Icon: Users },
     known?.album && { label: 'Album', value: known.album, Icon: Disc3 },
@@ -39,7 +46,7 @@ export function HintPanel({ hints, currentRound, known }: HintPanelProps) {
           className="pointer-events-none absolute inset-x-0 -top-2 flex h-5 items-center justify-center gap-2 text-xs text-fg/40 sm:-top-7 sm:text-sm md:-top-8"
         >
           <Lightbulb className="h-3.5 w-3.5" />
-          <span>Every guess or skip unlocks a hint</span>
+          <span>Guesses and skips unlock hints and longer clips</span>
         </motion.div>
       </div>
     );
@@ -47,9 +54,11 @@ export function HintPanel({ hints, currentRound, known }: HintPanelProps) {
 
   // The album is a hint of its own: once a guess has proved it, the hint would
   // say the same thing twice.
-  const visibleHints = hints.filter(
-    (hint) => hint.value && !(hint.type === HintType.Album && known?.album),
-  );
+  const visibleHints = hints
+    .filter(
+      (hint) => hint.value && !(hint.type === HintType.Album && known?.album),
+    )
+    .reverse();
 
   if (!visibleHints.length && !proved.length) {
     return null;
@@ -57,7 +66,10 @@ export function HintPanel({ hints, currentRound, known }: HintPanelProps) {
 
   return (
     // One scrolling row on a phone: the page holds its height from the start.
-    <div className="mx-auto mb-3 flex w-fit max-w-full items-center gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] sm:mb-5 sm:flex-wrap sm:justify-center">
+    <div
+      ref={row}
+      className="mx-auto mb-3 flex w-fit max-w-full items-center gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] sm:mb-5 sm:flex-wrap sm:justify-center"
+    >
       <span className="shrink-0 text-[10px] text-fg/40 font-semibold uppercase tracking-widest mr-0.5">
         Hints
       </span>
@@ -98,6 +110,7 @@ export function HintPanel({ hints, currentRound, known }: HintPanelProps) {
               {/* No nowrap: one pill can hold a whole list of genres, and a
                   pill wider than the screen cannot wrap onto the next line. */}
               <span className="min-w-0 whitespace-nowrap text-[13px] leading-snug text-fg/70 sm:whitespace-normal">
+                <span className="text-fg/45">{hint.label}: </span>
                 {hint.value}
               </span>
             </motion.div>
