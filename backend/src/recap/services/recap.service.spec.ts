@@ -11,6 +11,8 @@ describe('RecapService', () => {
     topDecade: jest.fn(),
     bestDailyStreak: jest.fn(),
     roomsPlayed: jest.fn(),
+    covers: jest.fn(),
+    firstTrySongs: jest.fn(),
   };
   const service = new RecapService(
     auth as unknown as AuthService,
@@ -30,6 +32,20 @@ describe('RecapService', () => {
     repository.topDecade.mockResolvedValue(1980);
     repository.bestDailyStreak.mockResolvedValue(3);
     repository.roomsPlayed.mockResolvedValue(1);
+    repository.covers.mockResolvedValue(['cover']);
+    repository.firstTrySongs.mockResolvedValue([]);
+  });
+
+  it('asks for the covers of the decade it names, and none without one', async () => {
+    await expect(service.get('session')).resolves.toMatchObject({
+      decadeCovers: ['cover'],
+    });
+    expect(repository.covers).toHaveBeenCalledWith('me', 2026, 6, 1980);
+
+    repository.topDecade.mockResolvedValue(undefined);
+    await expect(service.get('session')).resolves.toMatchObject({
+      decadeCovers: [],
+    });
   });
 
   it('adds speed-run songs to the rounds, so no mode is left out', async () => {

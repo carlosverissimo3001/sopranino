@@ -20,6 +20,13 @@ import {
     RecapArtistDtoToJSON,
     RecapArtistDtoToJSONTyped,
 } from './RecapArtistDto';
+import type { RecapSongDto } from './RecapSongDto';
+import {
+    RecapSongDtoFromJSON,
+    RecapSongDtoFromJSONTyped,
+    RecapSongDtoToJSON,
+    RecapSongDtoToJSONTyped,
+} from './RecapSongDto';
 
 /**
  * 
@@ -69,6 +76,24 @@ export interface RecapDto {
      * @memberof RecapDto
      */
     topArtists: Array<RecapArtistDto>;
+    /**
+     * Covers of the songs they named, most named first
+     * @type {Array<string>}
+     * @memberof RecapDto
+     */
+    covers?: Array<string>;
+    /**
+     * The latest songs won on the first guess, at 0.1 seconds
+     * @type {Array<RecapSongDto>}
+     * @memberof RecapDto
+     */
+    firstTrySongs?: Array<RecapSongDto>;
+    /**
+     * Covers of the songs they named from the top decade
+     * @type {Array<string>}
+     * @memberof RecapDto
+     */
+    decadeCovers?: Array<string>;
     /**
      * The decade most of the named songs came from
      * @type {number}
@@ -129,6 +154,9 @@ export function RecapDtoFromJSONTyped(json: any, ignoreDiscriminator: boolean): 
         'songsNamed': json['songsNamed'],
         'firstTryWins': json['firstTryWins'],
         'topArtists': ((json['topArtists'] as Array<any>).map(RecapArtistDtoFromJSON)),
+        'covers': json['covers'] == null ? undefined : json['covers'],
+        'firstTrySongs': json['firstTrySongs'] == null ? undefined : ((json['firstTrySongs'] as Array<any>).map(RecapSongDtoFromJSON)),
+        'decadeCovers': json['decadeCovers'] == null ? undefined : json['decadeCovers'],
         'topDecade': json['topDecade'] == null ? undefined : json['topDecade'],
         'bestDailyStreak': json['bestDailyStreak'],
         'bestSpeedRun': json['bestSpeedRun'],
@@ -154,6 +182,9 @@ export function RecapDtoToJSONTyped(value?: RecapDto | null, ignoreDiscriminator
         'songsNamed': value['songsNamed'],
         'firstTryWins': value['firstTryWins'],
         'topArtists': ((value['topArtists'] as Array<any>).map(RecapArtistDtoToJSON)),
+        'covers': value['covers'],
+        'firstTrySongs': value['firstTrySongs'] == null ? undefined : ((value['firstTrySongs'] as Array<any>).map(RecapSongDtoToJSON)),
+        'decadeCovers': value['decadeCovers'],
         'topDecade': value['topDecade'],
         'bestDailyStreak': value['bestDailyStreak'],
         'bestSpeedRun': value['bestSpeedRun'],

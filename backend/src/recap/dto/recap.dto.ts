@@ -6,6 +6,22 @@ export class RecapArtistDto {
 
   @ApiProperty({ description: 'Songs of theirs the player named', example: 9 })
   songsNamed: number;
+
+  @ApiPropertyOptional({
+    description: 'Their picture where a set has one, else a cover of theirs',
+  })
+  imageUrl?: string;
+}
+
+export class RecapSongDto {
+  @ApiProperty({ example: 'Killer Queen' })
+  name: string;
+
+  @ApiProperty({ example: 'Queen' })
+  artistName: string;
+
+  @ApiPropertyOptional()
+  imageUrl?: string;
 }
 
 export class RecapDto {
@@ -31,6 +47,27 @@ export class RecapDto {
 
   @ApiProperty({ type: RecapArtistDto, isArray: true })
   topArtists: RecapArtistDto[];
+
+  @ApiPropertyOptional({
+    description: 'Covers of the songs they named, most named first',
+    type: String,
+    isArray: true,
+  })
+  covers?: string[];
+
+  @ApiPropertyOptional({
+    description: 'The latest songs won on the first guess, at 0.1 seconds',
+    type: RecapSongDto,
+    isArray: true,
+  })
+  firstTrySongs?: RecapSongDto[];
+
+  @ApiPropertyOptional({
+    description: 'Covers of the songs they named from the top decade',
+    type: String,
+    isArray: true,
+  })
+  decadeCovers?: string[];
 
   @ApiPropertyOptional({
     description: 'The decade most of the named songs came from',

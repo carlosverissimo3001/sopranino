@@ -8,6 +8,7 @@ Name | Type
 ------------ | -------------
 `name` | string
 `songsNamed` | number
+`imageUrl` | string
 
 ## Example
 
@@ -18,6 +19,7 @@ import type { RecapArtistDto } from ''
 const example = {
   "name": Queen,
   "songsNamed": 9,
+  "imageUrl": null,
 } satisfies RecapArtistDto
 
 console.log(example)

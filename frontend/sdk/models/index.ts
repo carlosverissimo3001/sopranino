@@ -65,6 +65,7 @@ export * from './QuizQuestionDto';
 export * from './QuizResultDto';
 export * from './RecapArtistDto';
 export * from './RecapDto';
+export * from './RecapSongDto';
 export * from './RequestEmailChangeControllerDto';
 export * from './RequestPasswordResetDto';
 export * from './RoomDto';
