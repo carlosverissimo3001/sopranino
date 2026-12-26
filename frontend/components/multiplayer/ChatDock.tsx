@@ -233,7 +233,7 @@ export function ChatDock(props: ChatDockProps) {
 
   return (
     // Top on a phone, where the guess box and Start hold the bottom corner.
-    <div className="fixed right-2 top-1.5 z-40 flex flex-col items-end gap-2 sm:bottom-4 sm:right-4 sm:top-auto sm:pb-[env(safe-area-inset-bottom)]">
+    <div className="fixed right-2 top-[calc(env(safe-area-inset-top)+0.375rem)] z-40 flex flex-col items-end gap-2 sm:bottom-4 sm:right-4 sm:top-auto sm:pb-[env(safe-area-inset-bottom)]">
       {isPhone ? (
         <Drawer open={open} onOpenChange={toggle}>
           <DrawerContent

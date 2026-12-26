@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import { Toaster } from 'sonner';
 import { Analytics } from '@vercel/analytics/react';
 import Script from 'next/script';
 import './globals.css';
@@ -8,6 +7,7 @@ import { CommandPalette } from '@/components/command-palette/CommandPalette';
 import { MotionProvider } from '@/components/providers/MotionProvider';
 import { ThemeProvider } from '@/components/providers/ThemeProvider';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { AppToaster } from '@/components/ui/AppToaster';
 import { OfflineBanner } from '@/components/ui/OfflineBanner';
 import { quicksand } from '@/lib/fonts';
 import { SITE_URL } from '@/lib/site-url';
@@ -89,7 +89,7 @@ export default function RootLayout({
             </MotionProvider>
           </ErrorBoundary>
           <OfflineBanner />
-          <Toaster theme="dark" position="bottom-right" />
+          <AppToaster />
         </ThemeProvider>
         <Analytics />
         {process.env.NEXT_PUBLIC_UMAMI_WEBSITE_ID && (

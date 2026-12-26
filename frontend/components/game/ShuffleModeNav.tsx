@@ -22,8 +22,9 @@ import { useTrackGroupName } from '@/hooks/track-groups/useTrackGroupName';
 import { groupHasFameTiers } from '@/lib/fame-tier';
 import type { PlaylistItemDto, TrackGroupDto } from '@/sdk';
 
+// The after layer brings a 32px pill to a 44px target for a finger.
 const PILL =
-  'flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors';
+  "relative flex min-h-8 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-semibold transition-colors [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-y-[7px] [@media(pointer:coarse)]:after:inset-x-0 [@media(pointer:coarse)]:after:content-['']";
 const PILL_IDLE = 'border-fg/10 text-fg/60 hover:border-fg/25 hover:text-fg';
 const PILL_ACTIVE =
   'border-spotify-green/30 bg-spotify-green/15 text-spotify-green';
@@ -114,8 +115,9 @@ export function ShuffleModeNav({
   return (
     <nav ref={panelRef} aria-label="Game modes" className="relative">
       {/* One row that scrolls on a phone: two rows of pills cost the cover
-          its height. The panel stays outside, or the scroll would clip it. */}
-      <div className="mx-auto flex w-fit max-w-full gap-1.5 overflow-x-auto [scrollbar-width:none] sm:flex-wrap sm:justify-center sm:overflow-visible">
+          its height. The panel stays outside, or the scroll would clip it. The
+          padding is room for the pills' touch area, which it would clip too. */}
+      <div className="mx-auto flex w-fit max-w-full gap-1.5 -my-1.5 py-1.5 overflow-x-auto [scrollbar-width:none] sm:my-0 sm:py-0 sm:flex-wrap sm:justify-center sm:overflow-visible">
         <button
           type="button"
           aria-pressed={!current && !trackGroupId}

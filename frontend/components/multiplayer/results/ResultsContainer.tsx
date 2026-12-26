@@ -201,7 +201,7 @@ export function ResultsContainer({ roomId }: ResultsContainerProps) {
         style={{ background: BG_GRADIENTS[outcome] }}
       />
 
-      <div className="sticky top-0 z-20 border-b border-fg/5 bg-bg/80 backdrop-blur-md">
+      <div className="sticky top-0 z-20 pt-[env(safe-area-inset-top)] border-b border-fg/5 bg-bg/80 backdrop-blur-md">
         <div className="mx-auto flex w-full max-w-5xl items-center px-3 py-3 sm:px-6">
           <Link
             href="/"
