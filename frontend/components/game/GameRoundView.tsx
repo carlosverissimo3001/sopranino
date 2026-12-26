@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, type ReactNode } from 'react';
 import { motion, AnimatePresence, Variants } from 'framer-motion';
 import { useImageColor } from '@/hooks/misc/useImageColor';
 import type { useGameAudio } from '@/hooks/game/useGameAudio';
@@ -15,7 +15,9 @@ import { markRoundFinished } from '@/lib/first-round';
 import { knownFromGuesses } from '@/lib/guess-match';
 import { PlaySnippetButton } from './PlaySnippetButton';
 import { RoundProgressBar } from './RoundProgressBar';
+import { RoundStatus } from './RoundStatus';
 import { StartingLine } from './StartingRound';
+import { TriedGuesses } from './TriedGuesses';
 import { SNIPPET_STEPS } from '@/lib/snippet-timeline';
 import { GameStatsDtoModeEnum as GameMode } from '../../sdk';
 
@@ -25,6 +27,8 @@ const SHAKE_VARIANTS: Variants = {
     transition: { duration: 0.5, ease: 'easeOut' },
   },
 };
+
+const NO_HINTS: HintDto[] = [];
 
 /** A round before there is one: the frame drawn while waiting or idle. */
 export const EMPTY_ROUND: RoundData = {
@@ -133,6 +137,19 @@ export function GameRoundView({
     if (isOver) markRoundFinished();
   }, [isOver]);
 
+  // The guess box leaves with the round, and whatever had focus goes with it.
+  // Not when the page opens on a finished round: nobody was in the box then.
+  const played = useRef(false);
+  useEffect(() => {
+    if (!isOver) played.current = true;
+  }, [isOver]);
+  const focusReveal = useCallback((node: HTMLDivElement | null) => {
+    if (!node || !played.current) return;
+    const { activeElement } = document;
+    if (!activeElement || activeElement === document.body)
+      node.focus({ preventScroll: true });
+  }, []);
+
   const albumArtColor = useImageColor(isOver ? round.answerImageUrl : null);
 
   return (
@@ -157,6 +174,14 @@ export function GameRoundView({
         <div className="max-w-2xl mx-auto w-full flex-1 flex flex-col">
           {header}
           {title}
+
+          <RoundStatus
+            round={round}
+            isOver={isOver}
+            waiting={idle || starting}
+            pending={guess.submitPending}
+            hints={showTextHints ? (round.hints ?? NO_HINTS) : NO_HINTS}
+          />
 
           <AudioDebugPanel />
 
@@ -242,6 +267,9 @@ export function GameRoundView({
             {isOver ? (
               <motion.div
                 key={`reveal-${roundKey}`}
+                ref={focusReveal}
+                tabIndex={-1}
+                className="outline-none"
                 initial={{ opacity: 0, scale: 0.98 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.98 }}
@@ -268,12 +296,13 @@ export function GameRoundView({
                   disabled={idle || starting}
                   disabledHint={starting ? 'Search for a song...' : undefined}
                 />
+                {showGuessHistory && <TriedGuesses guesses={round.guesses} />}
               </div>
             )}
           </AnimatePresence>
 
-          {/* After the round only: during it the progress bar's ticks already
-              say how each guess went, and the list pushed the search down. */}
+          {/* After the round only: during it the full list pushed the search
+              down, so the box carries the short one. */}
           {showGuessHistory && isOver && (
             <GuessHistoryList guesses={round.guesses} isGameOver />
           )}

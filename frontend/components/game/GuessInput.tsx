@@ -1,11 +1,12 @@
 'use client';
 
+import { useEffect, useId, useRef, useState } from 'react';
 import { formatSeconds } from '@/lib/snippet-timeline';
 import { useIsBelowSm } from '@/hooks/useIsBelowSm';
 import Image from 'next/image';
 import { motion } from 'framer-motion';
 import { Search, X, Disc3, Lock } from 'lucide-react';
-import { List, type RowComponentProps } from 'react-window';
+import { List, useListRef, type RowComponentProps } from 'react-window';
 import { StartGameDtoModeEnum as GameMode, TrackOptionDto } from '@/sdk';
 import { MIN_QUERY_LENGTH } from '@/consts/consts';
 import {
@@ -48,8 +49,22 @@ interface GuessInputProps {
   disabledHint?: string;
 }
 
+/** Where focus goes back to once an answer is in and the box is live again. */
+type FocusAfter = 'answer' | 'skip';
+
+/** Focus on a touch screen brings the keyboard up over the round. */
+const canFocusInput = () => window.matchMedia('(pointer: fine)').matches;
+
+/** A button disabled a moment ago still holds the focus it is about to drop. */
+const focusIsLost = () =>
+  !document.activeElement ||
+  document.activeElement === document.body ||
+  document.activeElement.matches(':disabled');
+
 interface TrackRowProps {
   tracks: TrackOptionDto[];
+  listId: string;
+  active: number;
   onSelect: (track: TrackOptionDto) => void;
 }
 
@@ -57,19 +72,29 @@ function TrackRow({
   index,
   style,
   tracks,
+  listId,
+  active,
   onSelect,
+  ariaAttributes,
 }: RowComponentProps<TrackRowProps>) {
   const track = tracks[index];
   const isLast = index === tracks.length - 1;
+  const isActive = index === active;
 
   return (
     <button
       type="button"
+      {...ariaAttributes}
+      role="option"
+      id={`${listId}-${index}`}
+      aria-selected={isActive}
+      // Reached with the arrows, from the box, which keeps the focus.
+      tabIndex={-1}
       style={style}
       onClick={() => onSelect(track)}
       className={`w-full flex items-center gap-3 px-3 sm:px-4 text-left hover:bg-fg/10 transition-colors touch-manipulation active:bg-fg/15${
-        !isLast ? ' border-b border-fg/5' : ''
-      }`}
+        isActive ? ' bg-fg/10' : ''
+      }${!isLast ? ' border-b border-fg/5' : ''}`}
     >
       {track.albumImageUrl ? (
         <Image
@@ -120,6 +145,103 @@ export function GuessInput({
   } = search;
 
   const dropdownOpen = showDropdown && searchQuery.length > 0 && !selectedTrack;
+  // The best match is ready for Enter, so typing a title and pressing it twice
+  // is a guess. Kept with the results it was picked in: new ones start over.
+  const listId = useId();
+  const listRef = useListRef(null);
+  const [picked, setPicked] = useState({ tracks: filteredTracks, index: 0 });
+  const active = picked.tracks === filteredTracks ? picked.index : 0;
+  const hasResults = dropdownOpen && filteredTracks.length > 0;
+  const longEnough = searchQuery.trim().length >= MIN_QUERY_LENGTH;
+  const found =
+    dropdownOpen && !isLoading && longEnough
+      ? filteredTracks.length === 0
+        ? 'No songs found'
+        : `${filteredTracks.length} ${filteredTracks.length === 1 ? 'song' : 'songs'} found`
+      : '';
+
+  const moveTo = (index: number) => {
+    setPicked({ tracks: filteredTracks, index });
+    listRef.current?.scrollToRow({ index });
+  };
+
+  const onInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    // Enter and the arrows belong to an input method while it is composing.
+    if (e.nativeEvent.isComposing) return;
+    if (e.key === 'Escape' && dropdownOpen) {
+      e.preventDefault();
+      setShowDropdown(false);
+    } else if (e.key === 'Tab') {
+      setShowDropdown(false);
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if (!filteredTracks.length || !searchQuery) return;
+      e.preventDefault();
+      if (!dropdownOpen) return setShowDropdown(true);
+      const step = e.key === 'ArrowDown' ? 1 : -1;
+      moveTo((active + step + filteredTracks.length) % filteredTracks.length);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      // While the next results load, the list still shows the last search's.
+      if (hasResults && !isLoading) handleSelectTrack(filteredTracks[active]);
+    }
+  };
+
+  const inputRef = useRef<HTMLInputElement>(null);
+  const submitRef = useRef<HTMLButtonElement>(null);
+  const skipRef = useRef<HTMLButtonElement>(null);
+  const choicesRef = useRef<HTMLDivElement>(null);
+
+  // Picking a song takes the box away, and clearing it takes the pick away:
+  // focus moves to what replaced them.
+  const pickedId = choices?.length ? undefined : selectedTrack?.id;
+  useEffect(() => {
+    if (pickedId) submitRef.current?.focus({ preventScroll: true });
+  }, [pickedId]);
+
+  const focusAfter = useRef<FocusAfter | null>(null);
+  const boxIsLive =
+    !submitPending && !disabled && (!!choices?.length || !selectedTrack);
+  useEffect(() => {
+    if (!boxIsLive || !focusAfter.current) return;
+    const target = focusAfter.current;
+    focusAfter.current = null;
+    if (!focusIsLost()) return;
+    if (choicesRef.current)
+      choicesRef.current
+        .querySelector<HTMLElement>('[tabindex="0"]')
+        ?.focus({ preventScroll: true });
+    else if (target === 'skip') skipRef.current?.focus({ preventScroll: true });
+    else if (canFocusInput()) inputRef.current?.focus({ preventScroll: true });
+  }, [boxIsLive]);
+
+  const submit = () => {
+    focusAfter.current = 'answer';
+    onSubmit();
+  };
+  const skip = () => {
+    focusAfter.current = 'skip';
+    onSkip();
+  };
+  const clear = () => {
+    focusAfter.current = 'answer';
+    handleClearSelection();
+  };
+
+  const chosen = choices?.findIndex((c) => c.id === selectedTrack?.id) ?? -1;
+  const onChoiceKeyDown = (e: React.KeyboardEvent, index: number) => {
+    if (!choices) return;
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[
+      e.key
+    ];
+    if (!step) return;
+    e.preventDefault();
+    const next = (index + step + choices.length) % choices.length;
+    handleSelectTrack(choices[next]);
+    choicesRef.current
+      ?.querySelectorAll<HTMLElement>('[role="radio"]')
+      [next]?.focus();
+  };
+
   const listHeight = Math.min(
     filteredTracks.length * ITEM_HEIGHT,
     MAX_VISIBLE_ITEMS * ITEM_HEIGHT,
@@ -135,11 +257,12 @@ export function GuessInput({
     >
       {choices?.length ? (
         <div
+          ref={choicesRef}
           role="radiogroup"
           aria-label="Pick the song"
           className="grid grid-cols-2 gap-2"
         >
-          {choices.map((choice) => {
+          {choices.map((choice, index) => {
             const isSelected = choice.id === selectedTrack?.id;
             return (
               <button
@@ -147,13 +270,15 @@ export function GuessInput({
                 type="button"
                 role="radio"
                 aria-checked={isSelected}
+                tabIndex={index === Math.max(chosen, 0) ? 0 : -1}
+                onKeyDown={(e) => onChoiceKeyDown(e, index)}
                 disabled={submitPending || disabled}
                 // The second press answers. One press would send a mis-tap on
                 // four targets this close together, and the round ends either
                 // way. Submitting reads the pick from state a render later, so
                 // picking and sending cannot share a press.
                 onClick={() =>
-                  isSelected ? onSubmit() : handleSelectTrack(choice)
+                  isSelected ? submit() : handleSelectTrack(choice)
                 }
                 // Outlined in amber rather than filled: the tile is held, not
                 // answered, and green stays for what the round scored.
@@ -215,7 +340,7 @@ export function GuessInput({
                 </div>
                 <motion.button
                   type="button"
-                  onClick={handleClearSelection}
+                  onClick={clear}
                   aria-label="Clear selection"
                   className="p-2 hover:bg-black/10 rounded-full transition-colors"
                   whileHover={{ scale: 1.05, rotate: 90 }}
@@ -231,7 +356,18 @@ export function GuessInput({
                     <Search className="w-5 h-5 pointer-events-none" />
                   </span>
                   <input
+                    ref={inputRef}
                     type="text"
+                    role="combobox"
+                    aria-label="Your guess"
+                    aria-autocomplete="list"
+                    aria-expanded={hasResults}
+                    aria-controls={hasResults ? listId : undefined}
+                    aria-activedescendant={
+                      hasResults ? `${listId}-${active}` : undefined
+                    }
+                    autoComplete="off"
+                    onKeyDown={onInputKeyDown}
                     value={searchQuery}
                     onChange={(e) => {
                       setSearchQuery(e.target.value);
@@ -256,7 +392,15 @@ export function GuessInput({
             )}
           </div>
 
+          <p role="status" className="sr-only">
+            {found}
+          </p>
+
           <PopoverContent
+            // The list inside is what the box controls; this is only its frame.
+            role="presentation"
+            // Focus stays in the box while a song is picked with the mouse.
+            onMouseDown={(e) => e.preventDefault()}
             className="p-0 w-[--radix-popover-trigger-width] overflow-hidden rounded-xl border border-fg/10 shadow-2xl"
             style={{
               background: 'rgb(var(--surface) / 0.95)',
@@ -284,11 +428,17 @@ export function GuessInput({
           >
             {filteredTracks.length > 0 ? (
               <List<TrackRowProps>
+                listRef={listRef}
+                id={listId}
+                role="listbox"
+                aria-label="Songs"
                 rowComponent={TrackRow}
                 rowCount={filteredTracks.length}
                 rowHeight={ITEM_HEIGHT}
                 rowProps={{
                   tracks: filteredTracks,
+                  listId,
+                  active,
                   onSelect: handleSelectTrack,
                 }}
                 style={{
@@ -318,8 +468,11 @@ export function GuessInput({
         className={`flex items-stretch gap-2 ${choices?.length ? 'hidden' : ''}`}
       >
         <motion.button
+          ref={submitRef}
           type="button"
-          onClick={onSubmit}
+          onClick={submit}
+          // The Enter that picked the song, still held, must not also send it.
+          onKeyDown={(e) => e.repeat && e.preventDefault()}
           aria-label="Submit guess"
           disabled={!selectedTrack || submitPending || disabled}
           whileHover={selectedTrack && !submitPending ? { scale: 1.02 } : {}}
@@ -333,10 +486,10 @@ export function GuessInput({
           {submitPending ? 'Checking...' : 'Submit'}
         </motion.button>
         <button
+          ref={skipRef}
           type="button"
-          onClick={onSkip}
+          onClick={skip}
           disabled={submitPending || disabled}
-          aria-label={givesUp ? 'Give up' : 'Skip this round'}
           className="shrink-0 px-5 sm:px-6 rounded-xl border border-fg/15 text-fg/50 hover:text-fg/80 hover:border-fg/25 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-medium transition-colors touch-manipulation"
         >
           {givesUp || !nextSnippetDuration

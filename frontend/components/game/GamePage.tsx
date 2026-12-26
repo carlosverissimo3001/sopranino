@@ -44,7 +44,11 @@ interface GamePageProps {
   heading?: ReactNode;
   /** Holds the pickers back until this visitor has finished a round. */
   newPlayer?: boolean;
-  /** Keep the address on the set being played, so a reload or a share opens it. */
+  /**
+   * Keep the address on the set being played, so a reload or a share opens it.
+   * The landing moves off `/` this way once its round starts: a reload there
+   * would offer a new game instead of the one in play.
+   */
   syncUrl?: boolean;
   /** Under the reveal, once a round is over. */
   afterReveal?: ReactNode;
@@ -154,14 +158,14 @@ export function GamePage({
   // screen, so a pick waiting for the next one does not rewrite the address of
   // what is still playing.
   useEffect(() => {
-    if (!syncUrl) return;
+    if (!syncUrl || idle) return;
     const path = playingPlaylistId
       ? spotifySetPath(playingPlaylistId)
       : playingSet?.slug
         ? `/group/${playingSet.slug}`
         : '/shuffle';
     window.history.replaceState(null, '', path);
-  }, [syncUrl, playingPlaylistId, playingSet?.slug]);
+  }, [syncUrl, idle, playingPlaylistId, playingSet?.slug]);
 
   const starting = !idle && isLoading;
   // A playlist opened by its link has no name yet: say less rather than
