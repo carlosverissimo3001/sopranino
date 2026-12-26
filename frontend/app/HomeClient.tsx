@@ -12,6 +12,7 @@ import { AppHeader } from '@/components/features/AppHeader';
 import { GameModesGallery } from '@/components/features/GameModesGallery';
 import { LandingGame } from '@/components/features/LandingGame';
 import { AppFooter } from '@/components/features/AppFooter';
+import { Button } from '@/components/ui/button';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { useTimezoneSync } from '@/hooks/user-preferences/useTimezoneSync';
 import { useSpotifyReturnMark } from '@/hooks/auth/useSpotifyReturnMark';
@@ -32,7 +33,12 @@ export function HomeClient({
 }) {
   const { error } = useAuthError();
 
-  const { data: user, isLoading: isLoadingUser } = useMe();
+  const {
+    data: user,
+    isLoading: isLoadingUser,
+    isError: userFailed,
+    refetch: retryUser,
+  } = useMe();
 
   // The playlist grid is the one thing a Spotify credential buys, so this
   // asks for the library rather than for an account.
@@ -149,6 +155,27 @@ export function HomeClient({
                   anyone it is not for, and nothing renders nothing. */}
               <CuratedRails />
             </motion.div>
+          ) : userFailed ? (
+            <div
+              role="alert"
+              className="flex flex-col items-center gap-6 py-20 text-center"
+            >
+              <div className="flex flex-col gap-2">
+                <h1 className="text-2xl font-black tracking-tight">
+                  We could not load your page
+                </h1>
+                <p className="text-sm text-fg/50">
+                  Check your connection and try again.
+                </p>
+              </div>
+              <Button
+                variant="spotify"
+                className="!rounded-full px-8"
+                onClick={() => void retryUser()}
+              >
+                Try again
+              </Button>
+            </div>
           ) : null}
         </div>
       </div>
