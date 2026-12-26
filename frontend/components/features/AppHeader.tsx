@@ -19,7 +19,7 @@ function AppHeaderComponent({ user }: AppHeaderProps) {
   }, []);
 
   return (
-    <header className="sticky top-0 z-50 px-4 sm:px-6 py-3 sm:py-4 bg-surface/60 backdrop-blur-xl border-t border-fg/10">
+    <header className="sticky top-0 z-50 px-4 sm:px-6 pb-3 pt-[calc(env(safe-area-inset-top)+0.75rem)] sm:pb-4 sm:pt-[calc(env(safe-area-inset-top)+1rem)] bg-surface/60 backdrop-blur-xl border-t border-fg/10">
       <div className="max-w-7xl mx-auto flex items-center justify-between">
         <Link href="/" className="group flex items-center gap-2.5">
           <div className="bg-spotify-green p-1.5 rounded-lg transform group-hover:rotate-12 transition-transform duration-300">

@@ -32,7 +32,7 @@ export function OfflineBanner() {
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: -40, opacity: 0 }}
           transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-          className="fixed top-0 inset-x-0 z-50 flex items-center justify-center gap-2 py-2 px-4 bg-red-500/90 text-white text-sm font-medium backdrop-blur-sm"
+          className="fixed top-0 inset-x-0 z-50 flex items-center justify-center gap-2 pb-2 pt-[calc(env(safe-area-inset-top)+0.5rem)] px-4 bg-red-500/90 text-white text-sm font-medium backdrop-blur-sm"
           role="alert"
         >
           <WifiOff className="w-4 h-4" />
