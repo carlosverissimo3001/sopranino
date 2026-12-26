@@ -7,7 +7,8 @@ export interface NewSetTrackDto {
   albumImageUrl?: string;
   /** Deezer's rank, which is what fame means everywhere else in the pool. */
   fame: number;
-  year: number;
+  /** Absent when the catalogue does not give one. */
+  year?: number;
 }
 
 export interface SetMemberDto {

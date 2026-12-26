@@ -16,7 +16,7 @@ import {
 } from '../../consts';
 
 describe('RoomsGateway chat', () => {
-  const rooms = { isChatEnabled: jest.fn() };
+  const rooms = { isChatEnabled: jest.fn(), findPlayerInRoom: jest.fn() };
   const chat = {
     clean: jest.fn((text: string) => text.trim()),
     isMuted: jest.fn().mockResolvedValue(false),
@@ -34,6 +34,7 @@ describe('RoomsGateway chat', () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    rooms.findPlayerInRoom.mockResolvedValue({ id: 'player-1' });
     const module = await Test.createTestingModule({
       providers: [
         RoomsGateway,
@@ -81,6 +82,33 @@ describe('RoomsGateway chat', () => {
     });
 
     expect(chat.append).toHaveBeenCalled();
+  });
+
+  it('drops a message from a socket whose player has lost their seat', async () => {
+    rooms.isChatEnabled.mockResolvedValue(true);
+    rooms.findPlayerInRoom.mockResolvedValue(null);
+
+    await gateway.handleSendMessage(client('room-1'), {
+      roomId: 'room-1',
+      text: 'hi',
+    });
+
+    expect(moderation.judge).not.toHaveBeenCalled();
+    expect(chat.append).not.toHaveBeenCalled();
+  });
+
+  it("takes a removed player's sockets out of the room after telling them", () => {
+    const calls: string[] = [];
+    (gateway as unknown as { server: unknown }).server = {
+      to: () => ({ emit: (event: string) => calls.push(event) }),
+      in: (sockets: string) => ({
+        socketsLeave: (room: string) => calls.push(`${sockets} left ${room}`),
+      }),
+    };
+
+    gateway.emitPlayerRemoved('room-1', 'user-1');
+
+    expect(calls).toEqual(['playerRemoved', 'user:user-1 left room-1']);
   });
 });
 

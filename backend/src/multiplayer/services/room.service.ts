@@ -379,6 +379,7 @@ export class RoomService {
 
     // Told directly, so their own tab stops pretending they are still in.
     this.roomsGateway.emitPlayerRemoved(roomId, targetUserId);
+    await this.roomsGateway.playerLeft(roomId, targetUserId);
     this.roomsGateway.emitRoomUpdate(roomId, dto);
     return dto;
   }
