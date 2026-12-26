@@ -27,11 +27,12 @@ export function VolumeSlider({ volume, onVolumeChange }: VolumeSliderProps) {
     // Collapsed to the icon until you reach for it: volume is a preference,
     // not part of the round, and a permanently open slider took hero space.
     // group/focus-within so keyboard users get the same reveal as the mouse.
-    <div className="group hidden md:flex items-center gap-1.5 focus-within:gap-1.5">
+    // A phone gets the mute alone: it has its own buttons for how loud.
+    <div className="group flex items-center gap-1.5 focus-within:gap-1.5">
       <button
         type="button"
         onClick={toggleMute}
-        className="w-7 shrink-0 flex items-center justify-center rounded-full hover:bg-fg/10 transition-colors py-1"
+        className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors after:absolute after:-inset-1 after:content-[''] hover:bg-fg/10 md:h-6 md:w-7 md:after:hidden"
         aria-label={volume === 0 ? 'Unmute' : 'Mute'}
       >
         <Icon className="w-4 h-4 text-fg/70" />
@@ -43,7 +44,7 @@ export function VolumeSlider({ volume, onVolumeChange }: VolumeSliderProps) {
         step={0.01}
         value={volume}
         onChange={(e) => onVolumeChange(Number(e.target.value))}
-        className="volume-slider m-0 h-1 w-0 opacity-0 appearance-none bg-fg/20 rounded-full outline-none cursor-pointer transition-[width,opacity] duration-200 group-hover:w-[90px] group-hover:opacity-100 group-focus-within:w-[90px] group-focus-within:opacity-100"
+        className="volume-slider m-0 hidden h-1 w-0 md:block opacity-0 appearance-none bg-fg/20 rounded-full outline-none cursor-pointer transition-[width,opacity] duration-200 group-hover:w-[90px] group-hover:opacity-100 group-focus-within:w-[90px] group-focus-within:opacity-100"
         aria-label="Volume"
         style={{
           background: `linear-gradient(to right, #1DB954 0%, #1DB954 ${volume * 100}%, rgb(var(--fg) / 0.18) ${volume * 100}%, rgb(var(--fg) / 0.18) 100%)`,
