@@ -13,6 +13,13 @@
  */
 
 import { mapValues } from '../runtime';
+import type { GauntletRoundDto } from './GauntletRoundDto';
+import {
+    GauntletRoundDtoFromJSON,
+    GauntletRoundDtoFromJSONTyped,
+    GauntletRoundDtoToJSON,
+    GauntletRoundDtoToJSONTyped,
+} from './GauntletRoundDto';
 import type { ActualTrackDto } from './ActualTrackDto';
 import {
     ActualTrackDtoFromJSON,
@@ -69,6 +76,18 @@ export interface GauntletGuessResultDto {
      * @memberof GauntletGuessResultDto
      */
     nextSnippetDuration?: number;
+    /**
+     * The next round (if run continues)
+     * @type {GauntletRoundDto}
+     * @memberof GauntletGuessResultDto
+     */
+    nextRound?: GauntletRoundDto;
+    /**
+     * Whether the guess came after the time ran out, and so was not looked at
+     * @type {boolean}
+     * @memberof GauntletGuessResultDto
+     */
+    timedOut?: boolean;
     /**
      * Whether this score is a new all-time personal best (set when run ends)
      * @type {boolean}
@@ -128,6 +147,8 @@ export function GauntletGuessResultDtoFromJSONTyped(json: any, ignoreDiscriminat
         'actualTrack': json['actualTrack'] == null ? undefined : ActualTrackDtoFromJSON(json['actualTrack']),
         'nextPreviewUrl': json['nextPreviewUrl'] == null ? undefined : json['nextPreviewUrl'],
         'nextSnippetDuration': json['nextSnippetDuration'] == null ? undefined : json['nextSnippetDuration'],
+        'nextRound': json['nextRound'] == null ? undefined : GauntletRoundDtoFromJSON(json['nextRound']),
+        'timedOut': json['timedOut'] == null ? undefined : json['timedOut'],
         'isNewPersonalBest': json['isNewPersonalBest'] == null ? undefined : json['isNewPersonalBest'],
         'isNewDailyBest': json['isNewDailyBest'] == null ? undefined : json['isNewDailyBest'],
         'guessedTracks': json['guessedTracks'] == null ? undefined : ((json['guessedTracks'] as Array<any>).map(ActualTrackDtoFromJSON)),
@@ -152,6 +173,8 @@ export function GauntletGuessResultDtoToJSONTyped(value?: GauntletGuessResultDto
         'actualTrack': ActualTrackDtoToJSON(value['actualTrack']),
         'nextPreviewUrl': value['nextPreviewUrl'],
         'nextSnippetDuration': value['nextSnippetDuration'],
+        'nextRound': GauntletRoundDtoToJSON(value['nextRound']),
+        'timedOut': value['timedOut'],
         'isNewPersonalBest': value['isNewPersonalBest'],
         'isNewDailyBest': value['isNewDailyBest'],
         'guessedTracks': value['guessedTracks'] == null ? undefined : ((value['guessedTracks'] as Array<any>).map(ActualTrackDtoToJSON)),

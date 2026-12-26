@@ -2660,6 +2660,45 @@
         ]
       }
     },
+    "/gauntlet/{id}/rounds/{token}/ready": {
+      "post": {
+        "operationId": "GauntletController_startClock",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "The gauntlet run ID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "description": "The token of the current round",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Start a round's clock, its audio having loaded",
+        "tags": [
+          "Api"
+        ]
+      }
+    },
     "/gauntlet/personal-best": {
       "get": {
         "operationId": "GauntletController_getPersonalBest",
@@ -5516,6 +5555,38 @@
           "difficulty"
         ]
       },
+      "GauntletRoundDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "Names the round, sent back with its guess"
+          },
+          "msLeft": {
+            "type": "number",
+            "description": "Milliseconds left to answer"
+          },
+          "loadMsLeft": {
+            "type": "number",
+            "description": "Milliseconds the clock still waits for the audio to load. 0 once it is running."
+          },
+          "totalMs": {
+            "type": "number",
+            "description": "Milliseconds a whole round lasts"
+          },
+          "maxPlays": {
+            "type": "number",
+            "description": "How many times the snippet can be played, the first included"
+          }
+        },
+        "required": [
+          "token",
+          "msLeft",
+          "loadMsLeft",
+          "totalMs",
+          "maxPlays"
+        ]
+      },
       "GauntletRunStateDto": {
         "type": "object",
         "properties": {
@@ -5552,6 +5623,14 @@
           "snippetDuration": {
             "type": "number",
             "description": "Snippet duration in seconds for the current track"
+          },
+          "round": {
+            "description": "The current round (while the run goes on)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GauntletRoundDto"
+              }
+            ]
           }
         },
         "required": [
@@ -5589,6 +5668,10 @@
           "albumName": {
             "type": "string",
             "description": "Album name"
+          },
+          "round": {
+            "type": "string",
+            "description": "The token of the round being answered. A guess for a round that has passed is refused rather than marked against the next song."
           }
         }
       },
@@ -5651,6 +5734,18 @@
           "nextSnippetDuration": {
             "type": "number",
             "description": "Snippet duration in seconds for the next track"
+          },
+          "nextRound": {
+            "description": "The next round (if run continues)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GauntletRoundDto"
+              }
+            ]
+          },
+          "timedOut": {
+            "type": "boolean",
+            "description": "Whether the guess came after the time ran out, and so was not looked at"
           },
           "isNewPersonalBest": {
             "type": "boolean",

@@ -74,6 +74,13 @@ export class GauntletRunEntity {
   })
   roundToken?: string;
 
+  @ApiPropertyOptional({
+    description:
+      'When the time to answer the current round runs out. Null on rounds opened before the clock was.',
+    type: Date,
+  })
+  roundDeadlineAt?: Date;
+
   @ApiProperty({ description: 'When the run was created' })
   createdAt: Date;
 

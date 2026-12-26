@@ -1,13 +1,35 @@
 'use client';
 
-import { useRef, useEffect, useCallback } from 'react';
+import { useRef, useEffect, useCallback, useState } from 'react';
 import { useGameAudio } from '@/hooks/game/useGameAudio';
+
+const PLAYS_KEY = 'speed-run-plays';
+
+/** Kept for the tab, or a reload would hand the plays back. */
+function readPlays(roundToken: string): number {
+  try {
+    const [token, plays] = (sessionStorage.getItem(PLAYS_KEY) ?? '').split(' ');
+    return token === roundToken ? Number(plays) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function writePlays(roundToken: string, plays: number): void {
+  try {
+    sessionStorage.setItem(PLAYS_KEY, `${roundToken} ${plays}`);
+  } catch {
+    // Storage is off; the count still holds until a reload.
+  }
+}
 
 interface UseGauntletAudioOptions {
   previewUrl: string | null | undefined;
   snippetDuration: number;
   volume: number;
   runEnded: boolean;
+  /** Absent from an API without a clock, which does not count plays either. */
+  round: { token: string; maxPlays: number } | null;
 }
 
 /**
@@ -19,10 +41,21 @@ export function useGauntletAudio({
   snippetDuration,
   volume,
   runEnded,
+  round,
 }: UseGauntletAudioOptions) {
   const hasPlayedOnceRef = useRef(false);
   const loadingUrlRef = useRef<string | null>(null);
-  const autoPlayedUrlRef = useRef<string | null>(null);
+  /** The song that has loaded, or never will: either way there is no wait left. */
+  const [settledUrl, setSettledUrl] = useState<string | null>(null);
+
+  const [counted, setCounted] = useState<{ token: string; plays: number }>();
+  const roundToken = round?.token;
+  const plays = !roundToken
+    ? 0
+    : counted?.token === roundToken
+      ? counted.plays
+      : readPlays(roundToken);
+  const playsLeft = round ? Math.max(round.maxPlays - plays, 0) : null;
 
   // isGameOver=false: never trigger the "play full song" behavior from useGameAudio
   const audio = useGameAudio({
@@ -36,11 +69,20 @@ export function useGauntletAudio({
 
   const { playSnippet, snippetStatus } = audio;
 
+  const playCounted = useCallback(() => {
+    if (playsLeft === 0) return;
+    if (roundToken) {
+      writePlays(roundToken, plays + 1);
+      setCounted({ token: roundToken, plays: plays + 1 });
+    }
+    playSnippet();
+  }, [playSnippet, plays, playsLeft, roundToken]);
+
   // Wrap playSnippet to track that the user has manually played at least once
   const playSnippetWithTracking = useCallback(() => {
     hasPlayedOnceRef.current = true;
-    playSnippet();
-  }, [playSnippet]);
+    playCounted();
+  }, [playCounted]);
 
   // Auto-play when a new previewUrl arrives (correct guess → next track)
   useEffect(() => {
@@ -51,15 +93,17 @@ export function useGauntletAudio({
     }
     // For one render after the song changes, the status is still the last one's.
     if (loadingUrlRef.current !== previewUrl) return;
-    if (autoPlayedUrlRef.current === previewUrl) return;
-    autoPlayedUrlRef.current = previewUrl;
+    if (settledUrl === previewUrl) return;
+    setSettledUrl(previewUrl);
 
     if (!hasPlayedOnceRef.current) return; // First track: wait for manual play
-    playSnippet();
-  }, [previewUrl, runEnded, playSnippet, snippetStatus]);
+    playCounted();
+  }, [previewUrl, runEnded, playCounted, snippetStatus, settledUrl]);
 
   return {
     ...audio,
     playSnippet: playSnippetWithTracking,
+    playsLeft,
+    isSettled: !!previewUrl && settledUrl === previewUrl,
   };
 }

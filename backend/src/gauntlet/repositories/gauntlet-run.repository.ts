@@ -51,11 +51,17 @@ function guardWhere(
   };
 }
 
-function endedData(reason: GauntletEndReason) {
+/** A round about to begin: how its player knows it, and when it runs out. */
+export interface RoundOpening {
+  roundToken: string;
+  roundDeadlineAt: Date;
+}
+
+function endedData(reason: GauntletEndReason, completedAt = new Date()) {
   return {
     status: GauntletRunStatus.ENDED,
     endReason: reason,
-    completedAt: new Date(),
+    completedAt,
   };
 }
 
@@ -76,6 +82,7 @@ function fromPrisma(data: PrismaGauntletRunResult): GauntletRunEntity {
     trackIds: data.trackIds,
     currentTrackId: toUndefinedIfNull(data.currentTrackId),
     roundToken: toUndefinedIfNull(data.roundToken),
+    roundDeadlineAt: toUndefinedIfNull(data.roundDeadlineAt),
     currentTrack: data.currentTrack ? mapTrack(data.currentTrack) : undefined,
     createdAt: data.createdAt,
     completedAt: toUndefinedIfNull(data.completedAt),
@@ -97,6 +104,7 @@ function fromPrismaBasic(
     trackIds: data.trackIds,
     currentTrackId: toUndefinedIfNull(data.currentTrackId),
     roundToken: toUndefinedIfNull(data.roundToken),
+    roundDeadlineAt: toUndefinedIfNull(data.roundDeadlineAt),
     createdAt: data.createdAt,
     completedAt: toUndefinedIfNull(data.completedAt),
   };
@@ -168,30 +176,58 @@ export class GauntletRunRepository {
   async setCurrentTrack(
     runId: string,
     trackId: string,
-    roundToken: string,
+    round: RoundOpening,
   ): Promise<GauntletRunEntity> {
     const run = await this.prisma.gauntletRun.update({
       where: { id: runId },
       data: {
         currentTrack: { connect: { id: trackId } },
         trackIds: [trackId],
-        roundToken,
+        ...round,
       },
       include: { currentTrack: true },
     });
     return fromPrisma(run);
   }
 
-  /** For a round opened before rounds had tokens. One it already has stays. */
-  async addRoundToken(
+  /** For a round from before the clock. A clock already running stays. */
+  async addRoundClock(
     runId: string,
-    roundToken: string,
+    round: RoundOpening,
   ): Promise<GauntletRunEntity | null> {
     await this.prisma.gauntletRun.updateMany({
-      where: { id: runId, roundToken: null },
-      data: { roundToken },
+      where: { id: runId, roundDeadlineAt: null },
+      data: round,
     });
     return this.findById(runId);
+  }
+
+  /** Only ever sooner, so saying it twice does not buy a player more time. */
+  async bringDeadlineForward(
+    runId: string,
+    { roundToken, roundDeadlineAt }: RoundOpening,
+  ): Promise<void> {
+    await this.prisma.gauntletRun.updateMany({
+      where: {
+        id: runId,
+        status: GauntletRunStatus.PLAYING,
+        roundToken,
+        roundDeadlineAt: { gt: roundDeadlineAt },
+      },
+      data: { roundDeadlineAt },
+    });
+  }
+
+  /**
+   * Ends the runs whose time ran out before `before`, as the skip a late guess
+   * would have been, and dates each by when that was.
+   */
+  async endTimedOut(before: Date, runId?: string): Promise<number> {
+    return this.prisma.$executeRaw`
+      UPDATE gauntlet_runs
+      SET status = 'ENDED', end_reason = 'SKIP', completed_at = round_deadline_at
+      WHERE status = 'PLAYING' AND round_deadline_at < ${before}
+        ${runId ? Prisma.sql`AND id = ${runId}` : Prisma.empty}`;
   }
 
   async endRun(
@@ -223,15 +259,17 @@ export class GauntletRunRepository {
   async claimCorrect(
     runId: string,
     expected: RunGuard,
-    next: { trackId: string; trackIds: string[]; roundToken: string },
+    {
+      trackId,
+      ...next
+    }: { trackId: string; trackIds: string[] } & RoundOpening,
   ): Promise<GauntletRunEntity | null> {
     const { count } = await this.prisma.gauntletRun.updateMany({
       where: guardWhere(runId, expected),
       data: {
         score: { increment: 1 },
-        currentTrackId: next.trackId,
-        trackIds: next.trackIds,
-        roundToken: next.roundToken,
+        currentTrackId: trackId,
+        ...next,
       },
     });
     return count === 1 ? this.findById(runId) : null;
@@ -255,10 +293,11 @@ export class GauntletRunRepository {
     runId: string,
     reason: GauntletEndReason,
     expected: RunGuard,
+    endedAt?: Date,
   ): Promise<GauntletRunEntity | null> {
     const { count } = await this.prisma.gauntletRun.updateMany({
       where: guardWhere(runId, expected),
-      data: endedData(reason),
+      data: endedData(reason, endedAt),
     });
     return count === 1 ? this.findById(runId) : null;
   }

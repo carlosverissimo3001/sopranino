@@ -13,6 +13,14 @@
  */
 
 import { mapValues } from '../runtime';
+import type { GauntletRoundDto } from './GauntletRoundDto';
+import {
+    GauntletRoundDtoFromJSON,
+    GauntletRoundDtoFromJSONTyped,
+    GauntletRoundDtoToJSON,
+    GauntletRoundDtoToJSONTyped,
+} from './GauntletRoundDto';
+
 /**
  * 
  * @export
@@ -55,6 +63,12 @@ export interface GauntletRunStateDto {
      * @memberof GauntletRunStateDto
      */
     snippetDuration: number;
+    /**
+     * The current round (while the run goes on)
+     * @type {GauntletRoundDto}
+     * @memberof GauntletRunStateDto
+     */
+    round?: GauntletRoundDto;
 }
 
 
@@ -108,6 +122,7 @@ export function GauntletRunStateDtoFromJSONTyped(json: any, ignoreDiscriminator:
         'difficulty': json['difficulty'],
         'previewUrl': json['previewUrl'],
         'snippetDuration': json['snippetDuration'],
+        'round': json['round'] == null ? undefined : GauntletRoundDtoFromJSON(json['round']),
     };
 }
 
@@ -128,6 +143,7 @@ export function GauntletRunStateDtoToJSONTyped(value?: GauntletRunStateDto | nul
         'difficulty': value['difficulty'],
         'previewUrl': value['previewUrl'],
         'snippetDuration': value['snippetDuration'],
+        'round': GauntletRoundDtoToJSON(value['round']),
     };
 }
 

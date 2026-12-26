@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { motion } from 'framer-motion';
 import { Play, Pause } from 'lucide-react';
 
@@ -18,6 +19,8 @@ interface PlaySnippetButtonProps {
   /** The speed run keeps its own colour. */
   tone?: keyof typeof TONES;
   disabled?: boolean;
+  /** Drawn around the button, as the speed run's clock is. */
+  ring?: ReactNode;
   className?: string;
 }
 
@@ -28,6 +31,7 @@ export function PlaySnippetButton({
   onPause,
   tone = 'green',
   disabled = false,
+  ring,
   className = 'mb-4 sm:mb-6',
 }: PlaySnippetButtonProps) {
   const duration = snippetDuration;
@@ -36,6 +40,7 @@ export function PlaySnippetButton({
     <div className={`text-center ${className}`}>
       <div className="inline-flex items-center justify-center">
         <div className="relative flex items-center justify-center">
+          {ring}
           <motion.button
             type="button"
             disabled={disabled}

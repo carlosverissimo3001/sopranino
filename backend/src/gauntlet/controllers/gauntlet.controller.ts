@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   Param,
   Post,
   Query,
@@ -113,6 +114,22 @@ export class GauntletController {
       token,
     );
     sendAudio(req, res, { contentType, audio });
+  }
+
+  @Post(':id/rounds/:token/ready')
+  @HttpCode(204)
+  @UseGuards(SessionGuard)
+  @ApiOperation({ summary: "Start a round's clock, its audio having loaded" })
+  @ApiParam({ name: 'id', description: 'The gauntlet run ID' })
+  @ApiParam({ name: 'token', description: 'The token of the current round' })
+  @ApiCookieAuth()
+  @ApiResponse({ status: 204 })
+  async startClock(
+    @SessionId() sessionId: string,
+    @Param('id') id: string,
+    @Param('token') token: string,
+  ): Promise<void> {
+    return this.gauntletService.startClock(sessionId, id, token);
   }
 
   @Get('personal-best')

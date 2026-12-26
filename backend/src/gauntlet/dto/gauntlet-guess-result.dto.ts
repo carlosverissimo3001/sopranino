@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { GauntletRunStatus } from '@prisma/client';
+import { GauntletRoundDto } from './gauntlet-run-state.dto';
 
 export class ActualTrackDto {
   @ApiProperty({ description: 'Track name' })
@@ -52,6 +53,19 @@ export class GauntletGuessResultDto {
     type: Number,
   })
   nextSnippetDuration?: number;
+
+  @ApiPropertyOptional({
+    description: 'The next round (if run continues)',
+    type: GauntletRoundDto,
+  })
+  nextRound?: GauntletRoundDto;
+
+  @ApiPropertyOptional({
+    description:
+      'Whether the guess came after the time ran out, and so was not looked at',
+    type: Boolean,
+  })
+  timedOut?: boolean;
 
   @ApiPropertyOptional({
     description:

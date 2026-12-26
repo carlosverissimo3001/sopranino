@@ -24,15 +24,26 @@ import { TrackDto } from '../../track/dto/track.dto';
 import { pickDeadline } from '../../track/utils/pick-deadline';
 import { evaluateGuess } from '../../game/utils/guess-evaluator';
 import { GuessResult } from '../../game/consts';
-import { GauntletRunRepository } from '../repositories/gauntlet-run.repository';
+import {
+  GauntletRunRepository,
+  RoundOpening,
+} from '../repositories/gauntlet-run.repository';
 import { GauntletRunEntity } from '../entities/gauntlet-run.entity';
 import {
+  GAUNTLET_ABANDONED_AFTER_MS,
+  GAUNTLET_LATE_GUESS_GRACE_MS,
+  GAUNTLET_LOAD_WAIT_MS,
+  GAUNTLET_MAX_PLAYS,
+  GAUNTLET_ROUND_MS,
   GAUNTLET_SNIPPET_DURATIONS,
   GAUNTLET_MAX_SAMPLING_BATCHES,
   GAUNTLET_MAX_PREVIEW_ATTEMPTS,
 } from '../consts';
 import { StartRunDto } from '../dto/start-run.dto';
-import { GauntletRunStateDto } from '../dto/gauntlet-run-state.dto';
+import {
+  GauntletRoundDto,
+  GauntletRunStateDto,
+} from '../dto/gauntlet-run-state.dto';
 import {
   ActualTrackDto,
   GauntletGuessResultDto,
@@ -66,6 +77,43 @@ function clipUrl(run: GauntletRunEntity): string {
   return run.roundToken
     ? `/api/gauntlet/${run.id}/rounds/${run.roundToken}/clip`
     : '';
+}
+
+/** The deadline allows for the audio to load, until the player says it has. */
+function newRound(): RoundOpening {
+  return {
+    roundToken: randomUUID(),
+    roundDeadlineAt: new Date(
+      Date.now() + GAUNTLET_LOAD_WAIT_MS + GAUNTLET_ROUND_MS,
+    ),
+  };
+}
+
+/** Whether the time to answer ran out, by more than `graceMs`. */
+function isTimedOut(run: GauntletRunEntity, graceMs = 0): boolean {
+  return (
+    run.roundDeadlineAt !== undefined &&
+    Date.now() > run.roundDeadlineAt.getTime() + graceMs
+  );
+}
+
+function toRound(run: GauntletRunEntity): GauntletRoundDto | undefined {
+  if (
+    run.status !== GauntletRunStatus.PLAYING ||
+    !run.roundToken ||
+    !run.roundDeadlineAt
+  ) {
+    return undefined;
+  }
+  const left = Math.max(run.roundDeadlineAt.getTime() - Date.now(), 0);
+  const msLeft = Math.min(left, GAUNTLET_ROUND_MS);
+  return {
+    token: run.roundToken,
+    msLeft,
+    loadMsLeft: left - msLeft,
+    totalMs: GAUNTLET_ROUND_MS,
+    maxPlays: GAUNTLET_MAX_PLAYS,
+  };
 }
 
 @Injectable()
@@ -113,7 +161,12 @@ export class GauntletService {
     // Resume a run only when it is the one being asked for. A player who picks
     // a different source has moved on; handing back the old run would replay a
     // song from a playlist they have left.
-    const existing = await this.gauntletRunRepository.findActiveRun(userId);
+    let existing = await this.gauntletRunRepository.findActiveRun(userId);
+    // Coming back after the time ran out does not bring the song back.
+    if (existing && isTimedOut(existing)) {
+      await this.gauntletRunRepository.endTimedOut(new Date(), existing.id);
+      existing = null;
+    }
     const wanted = trackGroupId ?? playlistId ?? null;
     const isSameSource =
       existing?.source === runSource && (existing?.sourceId ?? null) === wanted;
@@ -123,11 +176,11 @@ export class GauntletService {
       isSameSource &&
       (await this.clipOf(existing.currentTrack, existing.difficulty))
     ) {
-      const resumed = existing.roundToken
+      const resumed = existing.roundDeadlineAt
         ? existing
-        : await this.gauntletRunRepository.addRoundToken(
+        : await this.gauntletRunRepository.addRoundClock(
             existing.id,
-            randomUUID(),
+            newRound(),
           );
       if (resumed) {
         return this.toRunState(resumed);
@@ -174,11 +227,7 @@ export class GauntletService {
       await this.gauntletRunRepository.quitIfPlaying(closes);
     }
     const { id } = await this.gauntletRunRepository.create(run);
-    return this.gauntletRunRepository.setCurrentTrack(
-      id,
-      trackId,
-      randomUUID(),
-    );
+    return this.gauntletRunRepository.setCurrentTrack(id, trackId, newRound());
   }
 
   /**
@@ -205,12 +254,19 @@ export class GauntletService {
     if (!run.currentTrack) {
       throw new BadRequestException('No current track to guess');
     }
+    // A second tab, still on a song the first one has answered.
+    if (guess.round && guess.round !== run.roundToken) {
+      throw new ConflictException('This song was already answered');
+    }
+
+    const timedOut = isTimedOut(run, GAUNTLET_LATE_GUESS_GRACE_MS);
 
     // In gauntlet, only CORRECT counts. Everything else ends the run.
     const result = evaluateGuess(
       {
         trackId: guess.trackId,
-        skip: guess.skip,
+        // Whatever a late guess says, it is a skip.
+        skip: guess.skip || timedOut,
         trackName: guess.trackName,
         artistName: guess.artistName,
         albumName: guess.albumName,
@@ -250,6 +306,7 @@ export class GauntletService {
         run.id,
         endReason,
         guard,
+        timedOut ? run.roundDeadlineAt : undefined,
       );
       if (!ended) {
         throw new ConflictException('This song was already answered');
@@ -260,6 +317,7 @@ export class GauntletService {
         runOver: true,
         score: ended.score,
         status: ended.status,
+        timedOut,
         actualTrack,
         isNewPersonalBest: ended.score > prevPersonalBest,
         isNewDailyBest: ended.score > prevDailyBest,
@@ -290,7 +348,7 @@ export class GauntletService {
         {
           trackId: nextTrackId,
           trackIds: [...run.trackIds, nextTrackId],
-          roundToken: randomUUID(),
+          ...newRound(),
         },
       );
       if (!scored) {
@@ -304,6 +362,7 @@ export class GauntletService {
         actualTrack,
         nextPreviewUrl: clipUrl(scored),
         nextSnippetDuration: GAUNTLET_SNIPPET_DURATIONS[run.difficulty],
+        nextRound: toRound(scored),
       };
     }
 
@@ -396,6 +455,7 @@ export class GauntletService {
       difficulty: run.difficulty,
       previewUrl: run.status === GauntletRunStatus.PLAYING ? clipUrl(run) : '',
       snippetDuration: GAUNTLET_SNIPPET_DURATIONS[run.difficulty],
+      round: toRound(run),
     };
   }
 
@@ -405,6 +465,32 @@ export class GauntletService {
     runId: string,
     roundToken: string,
   ): Promise<Clip> {
+    const run = await this.requireRound(sessionId, runId, roundToken);
+    const clip = await this.clipOf(run.currentTrack, run.difficulty);
+    if (!clip) {
+      throw new ServiceUnavailableException('This song has no audio right now');
+    }
+    return clip;
+  }
+
+  /** The player has the audio, so the clock need not wait for it any more. */
+  async startClock(
+    sessionId: string,
+    runId: string,
+    roundToken: string,
+  ): Promise<void> {
+    const run = await this.requireRound(sessionId, runId, roundToken);
+    await this.gauntletRunRepository.bringDeadlineForward(run.id, {
+      roundToken,
+      roundDeadlineAt: new Date(Date.now() + GAUNTLET_ROUND_MS),
+    });
+  }
+
+  private async requireRound(
+    sessionId: string,
+    runId: string,
+    roundToken: string,
+  ): Promise<GauntletRunEntity & { currentTrack: TrackEntity }> {
     const { id: userId } = await this.authService.getUserBySessionId(sessionId);
 
     const run = await this.gauntletRunRepository.findById(runId);
@@ -416,12 +502,20 @@ export class GauntletService {
     ) {
       throw new NotFoundException('Round not found');
     }
+    return { ...run, currentTrack: run.currentTrack };
+  }
 
-    const clip = await this.clipOf(run.currentTrack, run.difficulty);
-    if (!clip) {
-      throw new ServiceUnavailableException('This song has no audio right now');
+  /**
+   * The page ends its own round when the time runs out. This is for the runs
+   * whose page was closed, so their score still reaches the board.
+   */
+  async endAbandonedRuns(): Promise<void> {
+    const ended = await this.gauntletRunRepository.endTimedOut(
+      new Date(Date.now() - GAUNTLET_ABANDONED_AFTER_MS),
+    );
+    if (ended > 0) {
+      this.logger.log(`Ended ${ended} speed runs nobody came back to`);
     }
-    return clip;
   }
 
   private clipOf(
