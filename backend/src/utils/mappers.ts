@@ -23,6 +23,7 @@ type PrismaGuessItem = {
   trackId?: string;
   trackName?: string;
   artistName?: string;
+  albumName?: string;
   audio?: GuessAudioDto;
 };
 
@@ -75,6 +76,7 @@ function mapGuesses(
     artistName: g.artistName ?? 'Unknown',
     // A guess writes the whole history back, so a field dropped here is
     // erased from every earlier round.
+    ...(g.albumName && { albumName: g.albumName }),
     ...(g.audio && { audio: g.audio }),
   }));
 }

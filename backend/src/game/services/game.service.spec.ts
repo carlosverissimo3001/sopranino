@@ -91,6 +91,7 @@ describe('GameService', () => {
     createDailySession: jest.fn(),
     findById: jest.fn(),
     markAsAbandoned: jest.fn(),
+    abandonGuessedGames: jest.fn().mockResolvedValue(0),
   };
 
   const mockTrackRepository = {};
@@ -1182,6 +1183,86 @@ describe('GameService', () => {
           mockGameSessionRepository.markAsAbandoned,
         ).not.toHaveBeenCalled();
         expect(mockPoolService.pickTrack).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('leaving a song for another set', () => {
+      const LOSS = {
+        userId: OWNER_USER_ID,
+        mode: GameMode.ALL,
+        lastGameRound: MAX_ROUNDS,
+      };
+
+      beforeEach(() => {
+        mockGameSessionRepository.createSession.mockResolvedValue(
+          makeGameSession({ id: 'new' }),
+        );
+      });
+
+      it('counts a loss for a song given up with a guess spent', async () => {
+        mockGameSessionRepository.findActiveSession.mockResolvedValue(null);
+        mockGameSessionRepository.abandonGuessedGames.mockResolvedValueOnce(1);
+
+        await service.startGame(OWNER_SESSION_ID, {
+          trackGroupId: GROUP_A,
+          mode: GameMode.ALL,
+        });
+
+        expect(
+          mockGameSessionRepository.abandonGuessedGames,
+        ).toHaveBeenCalledWith(OWNER_USER_ID, 'new');
+        expect(mockGameStatsService.recordFinishedGame).toHaveBeenCalledTimes(
+          1,
+        );
+        expect(mockGameStatsService.recordFinishedGame).toHaveBeenCalledWith(
+          LOSS,
+        );
+      });
+
+      it('counts nothing when no other song had a guess', async () => {
+        mockGameSessionRepository.findActiveSession.mockResolvedValue(null);
+
+        await service.startGame(OWNER_SESSION_ID, {
+          trackGroupId: GROUP_A,
+          mode: GameMode.ALL,
+        });
+
+        expect(mockGameStatsService.recordFinishedGame).not.toHaveBeenCalled();
+      });
+
+      it('counts it too when the other set has a round already open', async () => {
+        const open = makeGameSession({ id: 'open', fameTier: FameTier.EASY });
+        mockGameSessionRepository.findActiveSession.mockResolvedValue(open);
+        mockGameSessionRepository.findByIdWithTrack.mockResolvedValue(open);
+        mockGameSessionRepository.abandonGuessedGames.mockResolvedValueOnce(1);
+
+        await service
+          .startGame(OWNER_SESSION_ID, {
+            trackGroupId: GROUP_A,
+            mode: GameMode.ALL,
+          })
+          .catch(() => undefined);
+
+        expect(
+          mockGameSessionRepository.abandonGuessedGames,
+        ).toHaveBeenCalledWith(OWNER_USER_ID, 'open');
+        expect(mockGameStatsService.recordFinishedGame).toHaveBeenCalledWith(
+          LOSS,
+        );
+      });
+
+      it('leaves an open song alone when the daily is started', async () => {
+        mockGameSessionRepository.findTodayDailySession.mockResolvedValue(
+          makeGameSession({ id: 'daily', mode: GameMode.DAILY }),
+        );
+
+        await service
+          .startGame(OWNER_SESSION_ID, { mode: GameMode.DAILY })
+          .catch(() => undefined);
+
+        expect(
+          mockGameSessionRepository.abandonGuessedGames,
+        ).not.toHaveBeenCalled();
       });
     });
 

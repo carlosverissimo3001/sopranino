@@ -152,6 +152,9 @@ export class GameService {
     // If there's an active session (or already played daily) for this user and mode,
     // return it instead of starting a new one
     if (existing && !swapsSong) {
+      if (mode === GameMode.ALL) {
+        await this.forfeitGamesLeftFor(userId, existing.id);
+      }
       return this.getGameState(sessionId, existing.id);
     }
 
@@ -209,7 +212,7 @@ export class GameService {
       allArtists: selectedTrack.allArtists,
     });
 
-    const game = await this.gameSessionRepository.createSession({
+    const game = await this.replaceSession(userId, undefined, {
       user: { connect: { id: userId } },
       playlistId: targetPlaylistId,
       mode,
@@ -285,7 +288,7 @@ export class GameService {
       tier,
     );
 
-    const game = await this.replaceSession(abandons, {
+    const game = await this.replaceSession(userId, abandons, {
       user: { connect: { id: userId } },
       playlistId: POOL_PLAYLIST_ID,
       trackGroupId,
@@ -308,13 +311,41 @@ export class GameService {
 
   @Transactional()
   private async replaceSession(
+    userId: string,
     abandons: string | undefined,
     session: Prisma.GameSessionCreateInput,
   ): Promise<GameSessionEntity> {
     if (abandons) {
       await this.gameSessionRepository.markAsAbandoned(abandons);
     }
-    return this.gameSessionRepository.createSession(session);
+    const game = await this.gameSessionRepository.createSession(session);
+    if (game.mode === GameMode.ALL) {
+      await this.forfeitGamesLeftFor(userId, game.id);
+    }
+    return game;
+  }
+
+  /**
+   * Going to another set or playlist with a guess spent gives that song up,
+   * which is a loss: closed for free, a hard one could be walked away from to
+   * keep a run of wins. One nobody has guessed at stays open and costs nothing.
+   */
+  @Transactional()
+  private async forfeitGamesLeftFor(
+    userId: string,
+    gameId: string,
+  ): Promise<void> {
+    const forfeited = await this.gameSessionRepository.abandonGuessedGames(
+      userId,
+      gameId,
+    );
+    for (let i = 0; i < forfeited; i++) {
+      await this.gameStatsService.recordFinishedGame({
+        userId,
+        mode: GameMode.ALL,
+        lastGameRound: MAX_ROUNDS,
+      });
+    }
   }
 
   /**
@@ -807,6 +838,7 @@ export class GameService {
    * Marks games as abandoned if they've been in PLAYING state for over an hour, to keep the system clean of forgotten sessions.
    * This is triggered by a scheduled job in GameConsumer.
    * Daily games should be ignored
+   * No loss is recorded: these were left, not swapped for another song.
    * @returns
    */
   async cleanupAbandonedGames(): Promise<number> {

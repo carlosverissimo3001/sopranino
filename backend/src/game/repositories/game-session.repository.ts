@@ -289,6 +289,24 @@ export class GameSessionRepository {
     };
   }
 
+  /**
+   * Closes the free-play games a player has guessed at, except the one they
+   * are playing now. Returns how many this call closed, so of two starts sent
+   * at once only one counts each.
+   */
+  async abandonGuessedGames(userId: string, exceptId: string): Promise<number> {
+    return this.updateMany(
+      {
+        userId,
+        id: { not: exceptId },
+        mode: GameMode.ALL,
+        status: GameStatus.PLAYING,
+        currentRound: { gt: 0 },
+      },
+      { status: GameStatus.ABANDONED, completedAt: new Date() },
+    );
+  }
+
   async markAsAbandoned(id: string): Promise<GameSessionEntity> {
     const updatedSession = await this.prisma.gameSession.update({
       where: { id },

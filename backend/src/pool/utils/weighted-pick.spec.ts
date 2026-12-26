@@ -22,6 +22,13 @@ describe('weightedPick', () => {
     expect(weightedPick([candidate('a', 500)])).toBe('a');
   });
 
+  it('still picks a song nobody knows the year of', () => {
+    seeded([0.9]);
+    expect(
+      weightedPick([candidate('a', 100), candidate('unknown', 100, 0)]),
+    ).toBe('unknown');
+  });
+
   it('picks proportionally to fame', () => {
     const pool = [candidate('a', 100), candidate('b', 200), candidate('c', 700)];
     const counts: Record<string, number> = { a: 0, b: 0, c: 0 };
