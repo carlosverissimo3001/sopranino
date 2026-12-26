@@ -14,6 +14,13 @@ function prefersShareSheet(): boolean {
   );
 }
 
+/** Whether sharing opens the native sheet here, for a button to say so. */
+export function sharesNatively(): boolean {
+  return (
+    typeof navigator !== 'undefined' && !!navigator.share && prefersShareSheet()
+  );
+}
+
 /**
  * Hands the result to the native share sheet on a touch device, and to the
  * clipboard everywhere else.
@@ -23,11 +30,7 @@ function prefersShareSheet(): boolean {
  * the part worth sending.
  */
 export async function shareResult(text: string): Promise<ShareOutcome> {
-  if (
-    typeof navigator !== 'undefined' &&
-    navigator.share &&
-    prefersShareSheet()
-  ) {
+  if (sharesNatively()) {
     try {
       await navigator.share({ text });
       return 'shared';
