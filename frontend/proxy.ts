@@ -7,6 +7,7 @@ import {
 } from '@/lib/site-access';
 
 import { SESSION_COOKIE_NAME as SESSION_COOKIE } from '@/lib/cookies';
+import { withClientAddress } from '@/lib/client-address';
 const SHUFFLE_ROUTE = '/shuffle';
 
 /** Signing in with Spotify and linking it both take one of the five places. */
@@ -63,6 +64,16 @@ function isZoneGuest(spotifyUserId: string | null): boolean {
     .includes(spotifyUserId);
 }
 
+/** On to the API, saying who is asking. Nowhere else may see the secret. */
+function passOn(request: NextRequest): NextResponse {
+  const headers = request.nextUrl.pathname.startsWith('/api/')
+    ? withClientAddress(request.headers)
+    : null;
+  return headers
+    ? NextResponse.next({ request: { headers } })
+    : NextResponse.next();
+}
+
 /** The site is public; the password buys sign in and the private zone. */
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
@@ -74,7 +85,7 @@ export async function proxy(request: NextRequest) {
     const allowed =
       (await hasAccess(request)) || !!(await returningSpotifyUser(request));
     return allowed
-      ? NextResponse.next()
+      ? passOn(request)
       : NextResponse.redirect(new URL('/', request.url));
   }
 
@@ -83,7 +94,7 @@ export async function proxy(request: NextRequest) {
   }
 
   if (!isPrivateZone(pathname)) {
-    return NextResponse.next();
+    return passOn(request);
   }
 
   // Signing in as a listed account is a stronger claim than the password,
