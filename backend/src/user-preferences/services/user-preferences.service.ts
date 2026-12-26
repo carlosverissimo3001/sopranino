@@ -3,15 +3,7 @@ import { AuthService } from '../../auth/services/auth.service';
 import { UserPreferencesRepository } from '../repositories/user-preferences.repository';
 import { UserPreferenceDto } from '../dto/user-preference.dto';
 import { UpdateUserPreferenceDto } from '../dto/update-user-preference.dto';
-
-function isTimezone(timezone: string): boolean {
-  try {
-    Intl.DateTimeFormat('en-US', { timeZone: timezone });
-    return true;
-  } catch {
-    return false;
-  }
-}
+import { isTimezone } from '../utils/timezone';
 
 @Injectable()
 export class UserPreferencesService {

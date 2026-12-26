@@ -1,5 +1,6 @@
 import { addDays, differenceInCalendarDays, startOfDay } from 'date-fns';
 import { TZDate } from '@date-fns/tz';
+import { lastWinDay } from '../../streak/utils/daily-streak';
 
 export const MAX_ROUNDS = 6;
 
@@ -8,6 +9,8 @@ export interface FinishedGame {
   /** 0-5 for a win on that round, 6 for a loss — the distribution index. */
   lastGameRound: number;
   completedAt: Date;
+  /** The date whose song it was, for a daily. */
+  dailyDate?: Date | null;
 }
 
 export interface Freeze {
@@ -75,7 +78,7 @@ export function tallyDaily(
   const tally = emptyTally();
   const day = (date: Date) => startOfDay(new TZDate(date, timezone));
 
-  let lastWinDay: Date | null = null;
+  let lastDay: Date | null = null;
 
   for (const game of games) {
     countGame(tally, game);
@@ -86,26 +89,63 @@ export function tallyDaily(
     }
 
     const today = day(game.completedAt);
-    const gap = lastWinDay ? differenceInCalendarDays(today, lastWinDay) : null;
+    const gap = lastDay ? differenceInCalendarDays(today, lastDay) : null;
 
     if (gap === null) {
       tally.current = 1;
-    } else if (gap === 0) {
-      // A second win the same day is not another day.
+    } else if (gap <= 0) {
+      // A second win the same day is not another day, nor is one on a day the
+      // streak had already reached by its song.
     } else if (gap === 1) {
       tally.current += 1;
     } else {
-      const covered = coveredDays(lastWinDay!, today, freezes, timezone);
+      const covered = coveredDays(lastDay!, today, freezes, timezone);
       // Only an unbroken bridge keeps the streak; a partial one is still a gap.
       tally.current = covered === gap - 1 ? tally.current + covered + 1 : 1;
     }
 
     tally.best = Math.max(tally.best, tally.current);
-    lastWinDay = today;
+    // The day the live streak would count from, which can be the song's.
+    const reached = lastWinDay(
+      { lastWinDate: game.completedAt, lastSongWon: game.dailyDate },
+      timezone,
+    )!;
+    if (!lastDay || reached > lastDay) lastDay = reached;
     tally.lastWinDate = game.completedAt;
   }
 
+  if (lastDay && tally.current > 0) {
+    holdFrozenDays(tally, lastDay, freezes, timezone);
+  }
+
   return tally;
+}
+
+/**
+ * A freeze spent since the last win already moved the streak up to the day it
+ * covers, with no later win to show for it yet.
+ */
+function holdFrozenDays(
+  tally: Tally,
+  lastDay: Date,
+  freezes: Freeze[],
+  timezone: string,
+): void {
+  const frozenTo = freezes
+    .map((freeze) => freeze.coveredTo)
+    .reduce<Date>((last, to) => (to > last ? to : last), lastDay);
+  const frozen = differenceInCalendarDays(
+    startOfDay(new TZDate(frozenTo, timezone)),
+    lastDay,
+  );
+  if (frozen <= 0) return;
+
+  const next = addDays(lastDay, frozen + 1);
+  if (coveredDays(lastDay, next, freezes, timezone) !== frozen) return;
+
+  tally.current += frozen;
+  tally.best = Math.max(tally.best, tally.current);
+  tally.lastWinDate = frozenTo;
 }
 
 /** How many of the days strictly between two wins a freeze paid for. */

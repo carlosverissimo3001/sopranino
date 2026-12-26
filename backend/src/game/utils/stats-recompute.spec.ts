@@ -146,6 +146,39 @@ describe('tallyDaily', () => {
     expect(tally.lastWinDate).toEqual(at('2026-03-02'));
   });
 
+  it('counts from the date of the song when that is later than the win', () => {
+    // In Los Angeles, the evening of the 1st used to be handed the 2nd's song,
+    // which left nothing to play on the 2nd.
+    const song = { ...win('2026-03-01'), dailyDate: at('2026-03-02') };
+
+    expect(tallyDaily([song, win('2026-03-03')], [], 'UTC').current).toBe(2);
+    expect(
+      tallyDaily([win('2026-03-01'), win('2026-03-03')], [], 'UTC').current,
+    ).toBe(1);
+  });
+
+  it('keeps the days a freeze has held since the last win', () => {
+    const tally = tallyDaily(
+      [win('2026-03-01'), win('2026-03-02')],
+      [freeze('2026-03-03', '2026-03-04')],
+      'UTC',
+    );
+
+    expect(tally.current).toBe(4);
+    expect(tally.best).toBe(4);
+    expect(tally.lastWinDate).toEqual(at('2026-03-04'));
+  });
+
+  it('does not hold a streak a loss has ended since', () => {
+    const tally = tallyDaily(
+      [win('2026-03-01'), loss('2026-03-02')],
+      [freeze('2026-03-03', '2026-03-03')],
+      'UTC',
+    );
+
+    expect(tally.current).toBe(0);
+  });
+
   it('reads days in the player timezone', () => {
     // 23:30 UTC on the 1st is already the 2nd in Auckland, so these are
     // consecutive days there and the same day in UTC.

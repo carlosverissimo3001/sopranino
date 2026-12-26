@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { GameMode, GameStatus } from '@prisma/client';
 import { AccountMergeService } from './account-merge.service';
 import { PrismaService } from '@prisma/prisma.service';
+import { UserPreferencesRepository } from '../../user-preferences/repositories/user-preferences.repository';
 
 jest.mock('@transaction/transaction.store', () => ({
   ...jest.requireActual('@transaction/transaction.store'),
@@ -37,6 +38,7 @@ const mockPrismaService = {
   user: { findUniqueOrThrow: jest.fn(), update: jest.fn(), delete: jest.fn() },
   stats: {
     findMany: jest.fn(),
+    findUniqueOrThrow: jest.fn(),
     update: jest.fn(),
     create: jest.fn(),
     deleteMany: jest.fn(),
@@ -51,8 +53,10 @@ const mockPrismaService = {
   roomPlayer: { findMany: jest.fn(), update: jest.fn(), delete: jest.fn() },
   trackGroupMember: { findMany: jest.fn(), createMany: jest.fn() },
   feedback: { updateMany: jest.fn() },
-  streakFreezeUsage: { updateMany: jest.fn() },
+  streakFreezeUsage: { findMany: jest.fn(), updateMany: jest.fn() },
 };
+
+const mockPreferences = { findByUserId: jest.fn() };
 
 // ── Tests ────────────────────────────────────────────────────────────
 
@@ -64,6 +68,11 @@ describe('AccountMergeService', () => {
     mockPrismaService.multiplayerRoom.findMany.mockResolvedValue([]);
     mockPrismaService.roomPlayer.findMany.mockResolvedValue([]);
     mockPrismaService.gameSession.findMany.mockResolvedValue([]);
+    mockPrismaService.streakFreezeUsage.findMany.mockResolvedValue([]);
+    mockPrismaService.stats.findUniqueOrThrow.mockResolvedValue(
+      makeStats(SURVIVOR),
+    );
+    mockPreferences.findByUserId.mockResolvedValue({ timezone: 'UTC' });
     mockPrismaService.user.findUniqueOrThrow.mockImplementation(
       ({ where }: { where: { id: string } }) =>
         Promise.resolve({
@@ -79,12 +88,13 @@ describe('AccountMergeService', () => {
       providers: [
         AccountMergeService,
         { provide: PrismaService, useValue: mockPrismaService },
+        { provide: UserPreferencesRepository, useValue: mockPreferences },
       ],
     }).compile();
     service = module.get(AccountMergeService);
   });
 
-  it('sums totals and takes the higher streaks', async () => {
+  it('sums totals and takes the higher best streak', async () => {
     mockPrismaService.stats.findMany.mockResolvedValue([
       makeStats(SOURCE, {
         totalGames: 6,
@@ -112,13 +122,91 @@ describe('AccountMergeService', () => {
         data: expect.objectContaining({
           totalGames: 16,
           totalWins: 9,
-          currentStreak: 6,
           bestStreak: 9,
           roundDistribution: [1, 3, 1, 2, 1, 1, 0],
-          lastWinDate: new Date('2026-02-01'),
         }),
       }),
     );
+  });
+
+  describe('the daily streak of two accounts that both had one', () => {
+    const day = (iso: string) => new Date(`${iso}T12:00:00.000Z`);
+    const daily = (iso: string, status: GameStatus = GameStatus.WON) => ({
+      status,
+      currentRound: 2,
+      completedAt: day(iso),
+      dailyDate: new Date(iso),
+    });
+
+    /** What the merge leaves in the row, given the games it has gathered. */
+    async function mergedStreak(
+      games: ReturnType<typeof daily>[],
+      bestStreak = 1,
+    ) {
+      mockPrismaService.stats.findMany.mockResolvedValue([
+        makeStats(SOURCE),
+        makeStats(SURVIVOR),
+      ]);
+      mockPrismaService.stats.findUniqueOrThrow.mockResolvedValue(
+        makeStats(SURVIVOR, { bestStreak }),
+      );
+      mockPrismaService.gameSession.findMany.mockImplementation(
+        ({ where }: { where: { mode?: GameMode } }) =>
+          Promise.resolve(where.mode ? games : []),
+      );
+
+      await service.merge(SOURCE, SURVIVOR);
+
+      return mockPrismaService.stats.update.mock.lastCall![0].data;
+    }
+
+    it('leaves a dead streak dead when the other won today', async () => {
+      const dead = ['2026-01-01', '2026-01-02', '2026-01-03'].map((d) =>
+        daily(d),
+      );
+
+      expect(await mergedStreak([...dead, daily('2026-02-10')], 30)).toEqual({
+        currentStreak: 1,
+        lastWinDate: day('2026-02-10'),
+        bestStreak: 30,
+      });
+    });
+
+    it('joins two that meet, which can be a new best', async () => {
+      const games = ['2026-01-01', '2026-01-02', '2026-01-03'].map((d) =>
+        daily(d),
+      );
+
+      expect(await mergedStreak(games, 2)).toEqual({
+        currentStreak: 3,
+        lastWinDate: day('2026-01-03'),
+        bestStreak: 3,
+      });
+    });
+
+    it('ends it when the last daily of either was lost', async () => {
+      const games = [daily('2026-01-01'), daily('2026-01-02', GameStatus.LOST)];
+
+      expect(await mergedStreak(games)).toMatchObject({ currentStreak: 0 });
+    });
+
+    // Losing a daily and winning it again as a guest must not undo the loss.
+    it('counts the finished games that hold their date, once they are moved', async () => {
+      await mergedStreak([]);
+
+      const { findMany, updateMany } = mockPrismaService.gameSession;
+      const read = findMany.mock.calls.findIndex(([arg]) => arg.where.mode);
+      expect(findMany.mock.calls[read][0].where).toEqual({
+        userId: SURVIVOR,
+        mode: GameMode.DAILY,
+        dailyDate: { not: null },
+        status: { in: [GameStatus.WON, GameStatus.LOST] },
+        completedAt: { not: null },
+      });
+      expect(findMany.mock.invocationCallOrder[read]).toBeGreaterThan(
+        Math.max(...updateMany.mock.invocationCallOrder),
+      );
+    });
   });
 
   it('carries over a mode the survivor has never played', async () => {
