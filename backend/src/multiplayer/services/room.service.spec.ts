@@ -141,27 +141,27 @@ describe('RoomService', () => {
         expect.objectContaining({
           hostId: HOST_USER_ID,
           roundCount: 5,
-          findable: true,
+          findable: false,
           name: expect.any(String),
         }),
       );
     });
 
-    // The host opts out of being listed; they never opt in.
-    it('makes a room findable unless the host says otherwise', async () => {
+    // Strangers are something a host asks for, never something they get.
+    it('keeps a room to invites unless the host says otherwise', async () => {
       mockRoomRepository.createRoom.mockResolvedValue(makeRoom());
 
       await service.createRoom(HOST_SESSION, { roundCount: 5 });
       expect(mockRoomRepository.createRoom).toHaveBeenLastCalledWith(
-        expect.objectContaining({ findable: true }),
+        expect.objectContaining({ findable: false }),
       );
 
       await service.createRoom(HOST_SESSION, {
         roundCount: 5,
-        findable: false,
+        findable: true,
       });
       expect(mockRoomRepository.createRoom).toHaveBeenLastCalledWith(
-        expect.objectContaining({ findable: false }),
+        expect.objectContaining({ findable: true }),
       );
     });
   });

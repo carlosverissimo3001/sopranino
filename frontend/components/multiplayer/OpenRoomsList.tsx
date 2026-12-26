@@ -104,9 +104,10 @@ export function OpenRoomsList({
         </div>
       ) : rooms.length === 0 ? (
         <div className="rounded-3xl border border-dashed border-white/10 px-6 py-14 text-center">
-          <p className="text-base text-fg/40">Nobody is waiting right now.</p>
-          <p className="mt-2 text-sm text-fg/25">
-            Start one and it will show up here.
+          <p className="text-base text-fg/40">No open rooms right now.</p>
+          <p className="mx-auto mt-2 max-w-sm text-balance text-sm text-fg/25">
+            Create one and send your friends the link. To list it here, set who
+            can join to Anyone.
           </p>
           <button
             type="button"
