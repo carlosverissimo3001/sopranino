@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import Image from 'next/image';
+import { CoverImage } from '@/components/ui/CoverImage';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { ArrowUpRight, Check, Music, Pause, Play, X } from 'lucide-react';
@@ -93,27 +93,23 @@ export function SongRevealCard({
           }}
           className="relative h-32 w-32 shrink-0 overflow-hidden rounded-xl bg-fg/10 sm:h-44 sm:w-44"
         >
-          {answer?.albumImageUrl ? (
-            <>
-              {!albumLoaded && (
-                <div className="absolute inset-0 animate-pulse bg-fg/10" />
-              )}
-              <Image
-                src={answer.albumImageUrl}
-                alt={answer.name}
-                fill
-                className={`object-cover transition-opacity duration-300 ${albumLoaded ? 'opacity-100' : 'opacity-0'}`}
-                sizes="(max-width: 639px) 128px, 176px"
-                priority
-                onLoad={() => setAlbumLoaded(true)}
-                onError={() => setAlbumLoaded(true)}
-              />
-            </>
-          ) : (
-            <div className="flex h-full w-full items-center justify-center">
-              <Music className="h-8 w-8 text-fg/30" />
-            </div>
+          {answer?.albumImageUrl && !albumLoaded && (
+            <div className="absolute inset-0 animate-pulse bg-fg/10" />
           )}
+          <CoverImage
+            src={answer?.albumImageUrl}
+            fill
+            className={`object-cover transition-opacity duration-300 ${albumLoaded ? 'opacity-100' : 'opacity-0'}`}
+            sizes="(max-width: 639px) 128px, 176px"
+            priority
+            onLoad={() => setAlbumLoaded(true)}
+            onError={() => setAlbumLoaded(true)}
+            fallback={
+              <div className="flex h-full w-full items-center justify-center">
+                <Music className="h-8 w-8 text-fg/30" />
+              </div>
+            }
+          />
         </motion.div>
 
         {/* w-full on a phone: a centred flex item sizes to its content, and a

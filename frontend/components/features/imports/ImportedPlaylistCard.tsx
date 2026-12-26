@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import Image from 'next/image';
+import { CoverImage } from '@/components/ui/CoverImage';
 import {
   ExternalLink,
   ListMusic,
@@ -29,16 +29,14 @@ function WaitingCard({ set, line }: { set: PlaylistItemDto; line: string }) {
   return (
     <div className="mx-auto flex h-full w-full max-w-[400px] flex-col rounded-xl border border-fg/5 bg-surface p-3 sm:rounded-2xl sm:p-5 md:h-auto">
       <div className="dark relative mb-3 aspect-square w-full overflow-hidden rounded-lg bg-zinc-800 sm:mb-5 sm:rounded-xl">
-        {set.imageUrl ? (
-          <Image
-            src={set.imageUrl}
-            alt=""
-            fill
-            className="object-cover opacity-40"
-          />
-        ) : (
-          <ListMusic className="absolute inset-0 m-auto h-12 w-12 text-fg/10" />
-        )}
+        <CoverImage
+          src={set.imageUrl}
+          fill
+          className="object-cover opacity-40"
+          fallback={
+            <ListMusic className="absolute inset-0 m-auto h-12 w-12 text-fg/10" />
+          }
+        />
         {set.pending && (
           <Loader2 className="absolute inset-0 m-auto h-7 w-7 animate-spin text-fg/70" />
         )}

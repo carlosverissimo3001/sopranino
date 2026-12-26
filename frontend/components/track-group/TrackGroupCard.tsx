@@ -2,7 +2,7 @@
 
 import { TrackGroupDtoTypeEnum } from '@/sdk';
 import { memo } from 'react';
-import Image from 'next/image';
+import { CoverImage } from '@/components/ui/CoverImage';
 import Link from 'next/link';
 import { CARD_SHADOW } from '@/lib/styles';
 import { CalendarClock, Play, ListMusic, Loader2 } from 'lucide-react';
@@ -38,13 +38,15 @@ function TrackGroupCardComponent({
       >
         <div className="flex flex-col relative z-10 h-full">
           <div className="relative aspect-square w-full rounded-lg sm:rounded-xl overflow-hidden mb-3 sm:mb-5 shadow-2xl">
-            {group.imageUrl ? (
-              <Image src={group.imageUrl} alt="" fill />
-            ) : (
-              <div className="dark w-full h-full bg-zinc-800 flex items-center justify-center">
-                <ListMusic className="text-fg/10 w-12 h-12" />
-              </div>
-            )}
+            <CoverImage
+              src={group.imageUrl}
+              fill
+              fallback={
+                <div className="dark w-full h-full bg-zinc-800 flex items-center justify-center">
+                  <ListMusic className="text-fg/10 w-12 h-12" />
+                </div>
+              }
+            />
 
             <div className="absolute inset-0 flex items-center justify-center opacity-0 transition-opacity duration-200 group-hover:opacity-100 motion-reduce:transition-none">
               <div className="scale-90 rounded-full bg-spotify-green p-4 text-black shadow-[0_8px_24px_rgba(0,0,0,0.5)] transition-transform duration-200 group-hover:scale-100 motion-reduce:transition-none">
